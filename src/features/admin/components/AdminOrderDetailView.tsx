@@ -10,9 +10,12 @@ import {
   Check,
   X,
   Package,
+  Printer,
+  Loader2,
 } from 'lucide-react';
 import { useAppSelector } from '../../../store/hooks';
 import { adminOrdersApi } from '../../../api';
+import { adminShippingLabelApi, type LabelSettingsStorefront } from '../../../api/adminApi';
 import { mockAdminStore } from '../mockAdminStore';
 import { SameDayFulfillmentActions } from '../../sameDayDelivery';
 import toast from 'react-hot-toast';
@@ -20,9 +23,16 @@ import toast from 'react-hot-toast';
 interface AdminOrderDetailViewProps {
   orderId: string;
   onBack: () => void;
+  /** Keep dropship orders isolated from ecomm scope on every API call. */
+  storefrontScope?: LabelSettingsStorefront;
 }
 
-export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orderId, onBack }) => {
+export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({
+  orderId,
+  onBack,
+  storefrontScope = 'ecomm',
+}) => {
+  const scope = storefrontScope === 'dropship' ? 'dropship' : storefrontScope === 'wholesale' ? 'wholesale' : 'ecomm';
   const catalogProducts = useAppSelector((state) => state.adminProducts.products);
   const [order, setOrder] = useState<any>(null);
   const [addressIntel, setAddressIntel] = useState<any>(null);
@@ -30,6 +40,8 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [isRefreshingScore, setIsRefreshingScore] = useState(false);
   const [isSyncingShipment, setIsSyncingShipment] = useState(false);
+  const [labelChoiceOpen, setLabelChoiceOpen] = useState(false);
+  const [labelDownloading, setLabelDownloading] = useState(false);
 
   // Editable items state
   const [items, setItems] = useState<any[]>([]);
@@ -92,7 +104,9 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
       // Fetch full order details or fallback to search summary or mock store
       let ord: any = null;
       try {
-        ord = (await adminOrdersApi.getOrderDetail(cleanId)) || (await adminOrdersApi.getBySearch(cleanId));
+        ord =
+          (await adminOrdersApi.getOrderDetail(cleanId, scope)) ||
+          (scope === 'dropship' ? null : await adminOrdersApi.getBySearch(cleanId));
       } catch (err: any) {
         console.warn('Backend order lookup failed, checking local mock store:', err?.message);
       }
@@ -243,7 +257,7 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
 
   useEffect(() => {
     loadOrderDetails();
-  }, [orderId]);
+  }, [orderId, scope]);
 
   // Stepper handlers
   const handleQuantityChange = (index: number, delta: number) => {
@@ -315,7 +329,7 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
 
       let data: any = null;
       try {
-        const res = await adminOrdersApi.previewPendingOrderEdit(cleanId, updates);
+        const res = await adminOrdersApi.previewPendingOrderEdit(cleanId, updates, scope);
         data = res?.preview || res?.data || res;
       } catch (err: any) {
         console.warn('Backend preview API call fallback to local calculation:', err?.message);
@@ -370,7 +384,7 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
     try {
       const updates = getItemUpdatesPayload();
       const cleanId = orderId.replace(/^#/, '');
-      await adminOrdersApi.applyPendingOrderEdit(cleanId, updates);
+      await adminOrdersApi.applyPendingOrderEdit(cleanId, updates, scope);
       toast.success('Changes applied to order successfully!');
             await loadOrderDetails();
     } catch (err: any) {
@@ -386,7 +400,7 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
     setIsUpdatingStatus(true);
     try {
       const cleanId = orderId.replace(/^#/, '');
-      await adminOrdersApi.updateFulfillmentStatus(cleanId, 'confirmed');
+      await adminOrdersApi.updateFulfillmentStatus(cleanId, 'confirmed', undefined, scope);
       toast.success('Order confirmed successfully');
       await loadOrderDetails();
     } catch (err: any) {
@@ -402,7 +416,7 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
     setIsUpdatingStatus(true);
     try {
       const cleanId = orderId.replace(/^#/, '');
-      await adminOrdersApi.updateFulfillmentStatus(cleanId, 'cancelled');
+      await adminOrdersApi.updateFulfillmentStatus(cleanId, 'cancelled', undefined, scope);
       toast.success('Order cancelled');
       await loadOrderDetails();
     } catch (err: any) {
@@ -412,12 +426,51 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
     }
   };
 
+  const orderAwb = String(
+    order?.shipmentInfo?.awbCode ||
+      order?.shipmentInfo?.trackingNumber ||
+      order?.shipmentInfo?.fulfillmentArtifactAwb ||
+      ''
+  ).trim();
+
+  const downloadShippingLabel = async (labelSource: 'custom' | 'provider') => {
+    const cleanId = String(orderId || '').replace(/^#/, '').trim();
+    if (!cleanId) return;
+    if (!orderAwb) {
+      toast.error('Assign AWB before downloading a shipping label');
+      return;
+    }
+    setLabelDownloading(true);
+    try {
+      const { blob, filename } = await adminShippingLabelApi.downloadLabelFile(cleanId, {
+        labelSource,
+        storefront: scope === 'dropship' ? 'dropship' : 'ecomm',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(
+        labelSource === 'custom' ? 'Custom shipping label downloaded' : 'Provider shipping label downloaded'
+      );
+      setLabelChoiceOpen(false);
+    } catch (err: any) {
+      toast.error(err?.message || 'Label download failed');
+    } finally {
+      setLabelDownloading(false);
+    }
+  };
+
   // Refresh score
   const handleRefreshScore = async () => {
     setIsRefreshingScore(true);
     try {
       const cleanId = orderId.replace(/^#/, '');
-      const intel = await adminOrdersApi.refreshAddressIntelligence(cleanId);
+      const intel = await adminOrdersApi.refreshAddressIntelligence(cleanId, scope);
       if (intel) {
         setAddressIntel({
           scorePercent: intel.primary?.scorePercent ?? intel.scorePercent ?? 87,
@@ -488,7 +541,12 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
         postalCode: editAddress.postalCode.trim(),
         country: editAddress.country.trim() || 'India'
       };
-      const res = await adminOrdersApi.previewPendingAddressEdit(cleanId, addressPatch, alsoUpdateSavedAddress);
+      const res = await adminOrdersApi.previewPendingAddressEdit(
+        cleanId,
+        addressPatch,
+        alsoUpdateSavedAddress,
+        scope
+      );
       setAddressPreviewData(res);
       toast.success('Address preview calculated');
     } catch (err: any) {
@@ -531,7 +589,7 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
         postalCode: editAddress.postalCode.trim(),
         country: editAddress.country.trim() || 'India'
       };
-      await adminOrdersApi.editPendingAddress(cleanId, addressPatch, alsoUpdateSavedAddress);
+      await adminOrdersApi.editPendingAddress(cleanId, addressPatch, alsoUpdateSavedAddress, scope);
       toast.success('Address updated successfully');
       setIsEditingAddress(false);
       setAddressPreviewData(null);
@@ -725,7 +783,12 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
                 PAY {order?.paymentStatus || 'partially_paid'}
               </span>
             </div>
-            <div className="flex items-center gap-2 mt-2">
+            <div className="flex items-center gap-2 mt-2 flex-wrap">
+              {scope === 'dropship' && (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-orange-50 text-[#A44101] border border-orange-200">
+                  Dropship channel
+                </span>
+              )}
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-200">
                 {order?.shippingProvider?.toUpperCase() || 'SHIPROCKET'}
               </span>
@@ -919,6 +982,33 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
         {/* Card 2: Customer & Address */}
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 md:p-6 flex flex-col justify-between">
           <div>
+            {scope === 'dropship' && (
+              <div className="mb-4 rounded-xl border border-orange-200/80 bg-orange-50/40 p-3.5 space-y-2">
+                <div className="text-[10px] font-black uppercase tracking-wider text-[#A44101]">
+                  Dropshipper partner
+                </div>
+                <div className="text-sm font-bold text-slate-900">
+                  {order?.dropshipper?.fullName ||
+                    order?.dropshipper?.businessName ||
+                    'Partner'}
+                </div>
+                {order?.dropshipper?.businessName && order?.dropshipper?.fullName ? (
+                  <div className="text-xs text-slate-600">{order.dropshipper.businessName}</div>
+                ) : null}
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                  {order?.dropshipper?.phone ? (
+                    <span className="font-mono">{order.dropshipper.phone}</span>
+                  ) : null}
+                  {order?.dropshipper?.email ? <span>{order.dropshipper.email}</span> : null}
+                </div>
+                {order?.dropshipMeta?.ref ? (
+                  <div className="text-[11px] text-slate-500">
+                    Ref: <span className="font-mono font-bold text-slate-700">{order.dropshipMeta.ref}</span>
+                  </div>
+                ) : null}
+              </div>
+            )}
+
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Customer &amp; Address</h3>
@@ -1178,7 +1268,7 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
 
         {/* Card 3: Shipment tracking */}
         <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 md:p-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4 gap-2">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
                 <Truck className="w-4 h-4" />
@@ -1188,15 +1278,61 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({ orde
                 <p className="text-xs text-slate-400 capitalize">Where the parcel is right now</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleSyncShipment}
-              disabled={isSyncingShipment}
-              className="text-xs font-bold text-slate-700 hover:text-slate-900 transition-colors uppercase tracking-wider"
-            >
-              {isSyncingShipment ? 'SYNCING...' : 'REFRESH'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setLabelChoiceOpen(true)}
+                disabled={!orderAwb || labelDownloading}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                title={orderAwb ? 'Download shipping label' : 'AWB required'}
+              >
+                {labelDownloading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Printer className="w-3.5 h-3.5" />}
+                Label
+              </button>
+              <button
+                type="button"
+                onClick={handleSyncShipment}
+                disabled={isSyncingShipment}
+                className="text-xs font-bold text-slate-700 hover:text-slate-900 transition-colors uppercase tracking-wider"
+              >
+                {isSyncingShipment ? 'SYNCING...' : 'REFRESH'}
+              </button>
+            </div>
           </div>
+
+          {labelChoiceOpen && (
+            <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold text-slate-800">Choose label type</p>
+                <button
+                  type="button"
+                  onClick={() => setLabelChoiceOpen(false)}
+                  disabled={labelDownloading}
+                  className="p-1 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={labelDownloading}
+                  onClick={() => downloadShippingLabel('custom')}
+                  className="px-3 py-2 rounded-lg bg-[#A44101] hover:bg-[#8C3701] text-white text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                >
+                  Custom label
+                </button>
+                <button
+                  type="button"
+                  disabled={labelDownloading}
+                  onClick={() => downloadShippingLabel('provider')}
+                  className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-800 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                >
+                  Provider label
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-3 border-b border-slate-100 text-xs">
             <div>

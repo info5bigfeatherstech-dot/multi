@@ -591,13 +591,21 @@ export const adminOrdersApi = {
       throw new Error(normalizeApiError(err));
     }
   },
-  updateFulfillmentStatus: async (orderId: string, status: string, trackingNumber?: string) => {
+  updateFulfillmentStatus: async (
+    orderId: string,
+    status: string,
+    trackingNumber?: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    const cleanId = String(orderId || "").replace(/^#/, "").trim();
     try {
-      const res = await apiClient.patch(`/admin/orders/${encodeURIComponent(orderId)}/status`, {
-        status,
-        trackingNumber,
-      });
-      return res.data;
+      // Staff status endpoint is storefront-scoped (supports dropship isolation).
+      const res = await apiClient.put(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/status`,
+        { status, trackingNumber },
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
@@ -660,15 +668,19 @@ export const adminOrdersApi = {
       throw new Error(normalizeApiError(err));
     }
   },
-  getOrderDetail: async (orderId: string) => {
+  getOrderDetail: async (
+    orderId: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
     const cleanId = orderId.replace(/^#/, '').trim();
     if (!cleanId) return null;
 
     // Primary: dedicated admin full-detail endpoint (customer, address, items, paymentInfo)
     try {
-      const res = await apiClient.get(`/admin/orders/${encodeURIComponent(cleanId)}`, {
-        useAdminAuth: true,
-      } as any);
+      const res = await apiClient.get(
+        `/admin/orders/${encodeURIComponent(cleanId)}`,
+        adminOrderScopeConfig(storefront)
+      );
       const data = res.data?.data || res.data;
       if (data?.order) return data.order;
       if (data?.orderId) return data;
@@ -680,11 +692,32 @@ export const adminOrdersApi = {
       }
     }
 
+    // Dropship channel fallback: dedicated dropship admin order endpoint
+    if (storefront === "dropship") {
+      try {
+        const res = await apiClient.get(
+          `/admin/dropshipper/orders/${encodeURIComponent(cleanId)}`,
+          adminOrderScopeConfig("dropship")
+        );
+        const data = res.data?.order || res.data?.data || res.data;
+        if (data?.orderId || data?.order) {
+          const order = data.order || data;
+          if (res.data?.dropshipper && !order.dropshipper) {
+            order.dropshipper = res.data.dropshipper;
+          }
+          return order;
+        }
+      } catch {
+        // continue
+      }
+    }
+
     // Fallback: user/staff getOrder (populated) — admin token is allowed by getOrder
     try {
-      const res = await apiClient.get(`/orders/items/${encodeURIComponent(cleanId)}`, {
-        useAdminAuth: true,
-      } as any);
+      const res = await apiClient.get(
+        `/orders/items/${encodeURIComponent(cleanId)}`,
+        adminOrderScopeConfig(storefront)
+      );
       const data = res.data?.data || res.data;
       if (data?.order) return data.order;
       if (data?.orderId) return data;
@@ -703,65 +736,112 @@ export const adminOrdersApi = {
     }
     return null;
   },
-  editPendingAddress: async (orderId: string, addressPatch: any, alsoUpdateSavedAddress = false) => {
+  editPendingAddress: async (
+    orderId: string,
+    addressPatch: any,
+    alsoUpdateSavedAddress = false,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
     try {
       const cleanId = orderId.replace(/^#/, '');
-      const res = await apiClient.post(`/orders/admin/items/${encodeURIComponent(cleanId)}/edit-pending-address`, {
-        addressPatch,
-        alsoUpdateSavedAddress,
-      });
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/edit-pending-address`,
+        {
+          addressPatch,
+          alsoUpdateSavedAddress,
+        },
+        adminOrderScopeConfig(storefront)
+      );
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  previewPendingAddressEdit: async (orderId: string, addressPatch: any, alsoUpdateSavedAddress = false) => {
+  previewPendingAddressEdit: async (
+    orderId: string,
+    addressPatch: any,
+    alsoUpdateSavedAddress = false,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
     try {
       const cleanId = orderId.replace(/^#/, '');
-      const res = await apiClient.post(`/orders/admin/items/${encodeURIComponent(cleanId)}/edit-pending-address/preview`, {
-        addressPatch,
-        alsoUpdateSavedAddress,
-      });
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/edit-pending-address/preview`,
+        {
+          addressPatch,
+          alsoUpdateSavedAddress,
+        },
+        adminOrderScopeConfig(storefront)
+      );
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  refreshAddressIntelligence: async (orderId: string) => {
+  refreshAddressIntelligence: async (
+    orderId: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
     try {
       const cleanId = orderId.replace(/^#/, '');
-      const res = await apiClient.get(`/orders/admin/items/${encodeURIComponent(cleanId)}/address-intelligence?refresh=1`);
+      const res = await apiClient.get(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/address-intelligence?refresh=1`,
+        adminOrderScopeConfig(storefront)
+      );
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  previewPendingOrderEdit: async (orderId: string, itemUpdates: Array<{ productId: string; variantId: string; quantity: number }>) => {
+  previewPendingOrderEdit: async (
+    orderId: string,
+    itemUpdates: Array<{ productId: string; variantId: string; quantity: number }>,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
     try {
       const cleanId = orderId.replace(/^#/, '');
-      const res = await apiClient.post(`/orders/admin/items/${encodeURIComponent(cleanId)}/edit-pending/preview`, {
-        itemUpdates,
-      });
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/edit-pending/preview`,
+        {
+          itemUpdates,
+        },
+        adminOrderScopeConfig(storefront)
+      );
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  applyPendingOrderEdit: async (orderId: string, itemUpdates: Array<{ productId: string; variantId: string; quantity: number }>) => {
+  applyPendingOrderEdit: async (
+    orderId: string,
+    itemUpdates: Array<{ productId: string; variantId: string; quantity: number }>,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
     try {
       const cleanId = orderId.replace(/^#/, '');
-      const res = await apiClient.post(`/orders/admin/items/${encodeURIComponent(cleanId)}/edit-pending`, {
-        itemUpdates,
-      });
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/edit-pending`,
+        {
+          itemUpdates,
+        },
+        adminOrderScopeConfig(storefront)
+      );
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  ensureShipment: async (orderId: string) => {
+  ensureShipment: async (
+    orderId: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
     const cleanId = orderId.replace(/^#/, '');
     try {
-      const res = await apiClient.post(`/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/ensure-shipment`);
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/ensure-shipment`,
+        {},
+        adminOrderScopeConfig(storefront)
+      );
       return res.data?.data || res.data;
     } catch (err: any) {
       const data = err?.response?.data;
@@ -778,13 +858,15 @@ export const adminOrdersApi = {
       hold?: boolean;
       reason?: string;
       liveRateInr?: number | null;
-    }
+    },
+    storefront: LabelSettingsStorefront = "ecomm"
   ) => {
     const cleanId = orderId.replace(/^#/, '');
     try {
       const res = await apiClient.post(
         `/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/assign-ship`,
-        body || {}
+        body || {},
+        adminOrderScopeConfig(storefront)
       );
       return res.data?.data || res.data;
     } catch (err: any) {
@@ -1418,49 +1500,131 @@ export const adminShippingSettingsApi = {
   },
 };
 
-// 3. Shipmozo Label Settings API
+// 3. Custom shipping label settings (ecomm standard | dropship — independent configs)
+export type LabelSettingsStorefront = "ecomm" | "dropship" | "wholesale";
+
+function labelSettingsHeaders(storefront: LabelSettingsStorefront = "ecomm") {
+  return {
+    "x-storefront": storefront,
+  } as Record<string, string>;
+}
+
+/** Admin order/fulfillment calls scoped by storefront (dropship stays isolated). */
+function adminOrderScopeConfig(storefront: LabelSettingsStorefront = "ecomm") {
+  return {
+    headers: labelSettingsHeaders(storefront),
+    useAdminAuth: true,
+  } as any;
+}
+
 export const adminShipmozoLabelSettingsApi = {
-  getSettings: async () => {
+  getSettings: async (storefront: LabelSettingsStorefront = "ecomm") => {
     try {
-      const res = await apiClient.get("/shipping-provider/admin/shipmozo-label-settings");
+      const res = await apiClient.get("/shipping-provider/admin/shipmozo-label-settings", {
+        headers: labelSettingsHeaders(storefront),
+        useAdminAuth: true,
+      } as any);
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  updateSettings: async (payload: any) => {
+  updateSettings: async (payload: any, storefront: LabelSettingsStorefront = "ecomm") => {
     try {
-      const res = await apiClient.put("/shipping-provider/admin/shipmozo-label-settings", payload);
+      const res = await apiClient.put("/shipping-provider/admin/shipmozo-label-settings", payload, {
+        headers: labelSettingsHeaders(storefront),
+        useAdminAuth: true,
+      } as any);
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  preview: async (payload: any) => {
+  preview: async (payload: any, storefront: LabelSettingsStorefront = "ecomm") => {
     try {
-      const res = await apiClient.post("/shipping-provider/admin/shipmozo-label-settings/preview", payload);
+      const res = await apiClient.post(
+        "/shipping-provider/admin/shipmozo-label-settings/preview",
+        payload,
+        {
+          headers: labelSettingsHeaders(storefront),
+          useAdminAuth: true,
+        } as any
+      );
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  uploadLogo: async (file: File) => {
+  uploadLogo: async (file: File, storefront: LabelSettingsStorefront = "ecomm") => {
     try {
       const formData = new FormData();
       formData.append("logo", file);
       const res = await apiClient.post("/shipping-provider/admin/shipmozo-label-settings/logo", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+        headers: {
+          "Content-Type": "multipart/form-data",
+          ...labelSettingsHeaders(storefront),
+        },
+        useAdminAuth: true,
+      } as any);
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  removeLogo: async () => {
+  removeLogo: async (storefront: LabelSettingsStorefront = "ecomm") => {
     try {
-      const res = await apiClient.delete("/shipping-provider/admin/shipmozo-label-settings/logo");
+      const res = await apiClient.delete("/shipping-provider/admin/shipmozo-label-settings/logo", {
+        headers: labelSettingsHeaders(storefront),
+        useAdminAuth: true,
+      } as any);
       return res.data;
     } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+};
+
+/** Download shipping label file — admin chooses Custom vs Provider. */
+export const adminShippingLabelApi = {
+  downloadLabelFile: async (
+    orderId: string,
+    opts?: {
+      labelSource?: "custom" | "provider";
+      /** Use dropship scope for dropship channel orders (never mix with ecomm). */
+      storefront?: LabelSettingsStorefront;
+    }
+  ): Promise<{ blob: Blob; filename: string; labelSource: string }> => {
+    const cleanId = String(orderId || "").replace(/^#/, "").trim();
+    if (!cleanId) throw new Error("orderId is required");
+    const labelSource = opts?.labelSource === "provider" ? "provider" : "custom";
+    const storefront = opts?.storefront || "ecomm";
+    try {
+      const res = await apiClient.get(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/shipping-label-file`,
+        {
+          params: { labelSource },
+          responseType: "blob",
+          headers: labelSettingsHeaders(storefront),
+          useAdminAuth: true,
+        } as any
+      );
+      const cd = String(res.headers?.["content-disposition"] || "");
+      const match = /filename="?([^";]+)"?/i.exec(cd);
+      const filename = match?.[1] || `${labelSource}-label-${cleanId}.pdf`;
+      const resolvedSource = String(res.headers?.["x-label-source"] || labelSource);
+      return { blob: res.data as Blob, filename, labelSource: resolvedSource };
+    } catch (err: any) {
+      // Axios blob errors may hide JSON message — try to surface it.
+      const data = err?.response?.data;
+      if (data instanceof Blob) {
+        try {
+          const text = await data.text();
+          const parsed = JSON.parse(text);
+          throw new Error(parsed?.message || normalizeApiError(err));
+        } catch (inner: any) {
+          if (inner?.message && !String(inner.message).includes("JSON")) throw inner;
+        }
+      }
       throw new Error(normalizeApiError(err));
     }
   },
