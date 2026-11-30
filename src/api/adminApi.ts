@@ -583,7 +583,10 @@ export const adminOrdersApi = {
       throw new Error(normalizeApiError(err));
     }
   },
-  getSummary: async (params?: { shippingSpeedScope?: 'standard' | 'same_day' | 'all' | string }) => {
+  getSummary: async (params?: {
+    shippingSpeedScope?: 'standard' | 'same_day' | 'all' | string;
+    rangePreset?: string;
+  }) => {
     try {
       const res = await apiClient.get("/admin/orders/summary", { params });
       return res.data?.data || res.data;

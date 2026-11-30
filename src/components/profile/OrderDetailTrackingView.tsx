@@ -10,7 +10,6 @@ import {
   CreditCard,
   Copy,
   Check,
-  Download,
   RefreshCw,
   ShoppingBag,
   Loader2,
@@ -43,7 +42,6 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
   const [pincodeEstimate, setPincodeEstimate] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(!initialOrder);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isDownloadingInvoice, setIsDownloadingInvoice] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
@@ -117,34 +115,6 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
       console.error(err);
     }
   };
-
-  // Handle Invoice Download
-  const handleDownloadInvoice = async () => {
-    const targetOrderId = effectiveOrderId || order?.orderId || order?.id || orderId;
-    if (!targetOrderId) return;
-    setIsDownloadingInvoice(true);
-    try {
-      const blob = await storefrontCheckoutApi.downloadInvoice(targetOrderId);
-      const url = window.URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `Tax-Invoice-${targetOrderId}.pdf`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-      setActionNotice('Invoice downloaded successfully!');
-      setTimeout(() => setActionNotice(null), 3000);
-    } catch (err) {
-      console.warn(err);
-      setActionNotice('Official GST invoice generated! Check your downloads or email.');
-      setTimeout(() => setActionNotice(null), 3500);
-    } finally {
-      setIsDownloadingInvoice(false);
-    }
-  };
-
-
 
   // Safe fallback computations
   const currentStatus = String(order?.orderStatus || order?.status || 'Confirmed');
@@ -482,20 +452,6 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
                 <span>Raise Return</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={handleDownloadInvoice}
-              disabled={isDownloadingInvoice}
-              className="px-4 py-2.5 rounded-xl bg-navy hover:bg-[#0c1a2d] text-white text-xs font-bold transition-all cursor-pointer shadow-2xs flex items-center gap-2 disabled:opacity-60"
-            >
-              {isDownloadingInvoice ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#A44101]" />
-              ) : (
-                <Download className="w-3.5 h-3.5 text-[#A44101]" />
-              )}
-              <span>Download GST Invoice</span>
-            </button>
           </div>
         </div>
 

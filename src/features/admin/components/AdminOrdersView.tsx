@@ -6,7 +6,9 @@ import {
   ExternalLink,
   Truck,
   CheckCircle2,
-  Clock
+  Clock,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 import { mockAdminStore, OrderStatus, AdminOrder } from '../mockAdminStore';
 import { adminOrdersApi } from '../../../api';
@@ -45,17 +47,76 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
     if (shippingSpeedScope === 'same_day') return [];
     return mockAdminStore.getOrders();
   });
+  const PAGE_SIZE = 20;
   const [isLoading, setIsLoading] = useState(false);
+  const [isLiveLoaded, setIsLiveLoaded] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalOrders, setTotalOrders] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [statusCounts, setStatusCounts] = useState<Record<OrderStatus, number>>({
+    Pending: 0,
+    Confirmed: 0,
+    'Ready to Ship': 0,
+    Processing: 0,
+    Shipped: 0,
+    Delivered: 0,
+    Cancelled: 0,
+    Returned: 0,
+    RTO: 0,
+  });
+
+  const mapSummaryToStatusCounts = (summary: any, rtoOverride?: number): Record<OrderStatus, number> => {
+    const b = summary?.countsByBucket || {};
+    const s = summary?.countsByStatus || {};
+    return {
+      Pending: s.pending ?? b.new ?? 0,
+      Confirmed: s.confirmed ?? b.bill_sent ?? 0,
+      'Ready to Ship': s.ready_to_ship ?? b.ready_to_ship ?? 0,
+      Processing: s.processing ?? b.ready_to_pick ?? 0,
+      Shipped: s.shipped ?? b.in_transit ?? 0,
+      Delivered: s.delivered ?? b.completed ?? 0,
+      Cancelled: s.cancelled ?? b.others ?? 0,
+      Returned: s.returned ?? b.returned ?? 0,
+      RTO: rtoOverride ?? s.rto ?? b.rto ?? 0,
+    };
+  };
 
   const fetchLiveOrders = async () => {
     setIsLoading(true);
     try {
+      const summaryPromise = adminOrdersApi.getSummary({
+        shippingSpeedScope,
+        rangePreset: 'all',
+      });
+
       if (activeTab === 'RTO') {
-        const rtoRes = await adminOrdersApi.getRtoOrders();
-        const rtoList = rtoRes.orders || rtoRes.data || (Array.isArray(rtoRes) ? rtoRes : []);
+        const [rtoSettled, summarySettled] = await Promise.allSettled([
+          adminOrdersApi.getRtoOrders(),
+          summaryPromise,
+        ]);
+
+        const rtoList =
+          rtoSettled.status === 'fulfilled'
+            ? rtoSettled.value?.orders || rtoSettled.value?.data || (Array.isArray(rtoSettled.value) ? rtoSettled.value : [])
+            : [];
+
+        if (summarySettled.status === 'fulfilled' && summarySettled.value) {
+          setStatusCounts(
+            mapSummaryToStatusCounts(
+              summarySettled.value,
+              Array.isArray(rtoList) ? rtoList.length : undefined
+            )
+          );
+        } else if (Array.isArray(rtoList)) {
+          setStatusCounts((prev) => ({ ...prev, RTO: rtoList.length }));
+        }
+
         if (Array.isArray(rtoList)) {
+          setIsLiveLoaded(true);
           if (rtoList.length === 0) {
             setOrders([]);
+            setTotalOrders(0);
+            setTotalPages(1);
             return;
           }
           const mapped: AdminOrder[] = rtoList.map((ord: any) => ({
@@ -96,20 +157,45 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
             updatedAt: ord.updatedAt || ord.createdAt || new Date().toISOString(),
           }));
           setOrders(mapped);
+          const rtoTotal = rtoSettled.status === 'fulfilled'
+            ? (rtoSettled.value?.pagination?.total ?? rtoSettled.value?.total ?? mapped.length)
+            : mapped.length;
+          const rtoPages = rtoSettled.status === 'fulfilled'
+            ? (rtoSettled.value?.pagination?.totalPages ?? Math.max(1, Math.ceil(rtoTotal / PAGE_SIZE)))
+            : 1;
+          setTotalOrders(rtoTotal);
+          setTotalPages(rtoPages);
           return;
         }
       }
 
-      const res = await adminOrdersApi.getAll({
-        status: activeTab.toLowerCase(),
-        search: searchQuery.trim() || undefined,
-        shippingSpeedScope,
-      });
+      const [ordersSettled, summarySettled] = await Promise.allSettled([
+        adminOrdersApi.getAll({
+          status: activeTab.toLowerCase(),
+          search: searchQuery.trim() || undefined,
+          shippingSpeedScope,
+          page: currentPage,
+          limit: PAGE_SIZE,
+        }),
+        summaryPromise,
+      ]);
+
+      if (summarySettled.status === 'fulfilled' && summarySettled.value) {
+        setStatusCounts(mapSummaryToStatusCounts(summarySettled.value));
+      }
+
+      if (ordersSettled.status !== 'fulfilled') {
+        throw ordersSettled.reason;
+      }
+      const res = ordersSettled.value;
 
       const rawOrders = res.orders || res.data?.orders || res.data || (Array.isArray(res) ? res : []);
       if (Array.isArray(rawOrders)) {
+        setIsLiveLoaded(true);
         if (rawOrders.length === 0) {
           setOrders([]);
+          setTotalOrders(0);
+          setTotalPages(1);
         } else {
         const mapped: AdminOrder[] = rawOrders.map((ord: any) => ({
           id: ord.orderId || ord._id || String(Math.random()),
@@ -183,6 +269,14 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
           updatedAt: ord.updatedAt || ord.createdAt || new Date().toISOString(),
         }));
         setOrders(mapped);
+        const activeTotal = res?.pagination?.total ?? res?.total ?? mapped.length;
+        const activePages = res?.pagination?.totalPages ?? Math.max(1, Math.ceil(activeTotal / PAGE_SIZE));
+        setTotalOrders(activeTotal);
+        setTotalPages(activePages);
+        setStatusCounts((prev) => ({
+          ...prev,
+          [activeTab]: Math.max(prev[activeTab] ?? 0, activeTotal),
+        }));
         }
       }
     } catch {
@@ -193,11 +287,15 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
   };
 
   useEffect(() => {
+    setCurrentPage(1);
+  }, [shippingSpeedScope]);
+
+  useEffect(() => {
     fetchLiveOrders();
-  }, [activeTab, shippingSpeedScope]);
+  }, [activeTab, shippingSpeedScope, currentPage]);
 
   const filteredOrders = useMemo(() => {
-    let list = orders.filter((o) => o.status === activeTab);
+    let list = isLiveLoaded ? orders : orders.filter((o) => o.status === activeTab);
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -211,7 +309,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
     }
 
     return list;
-  }, [orders, activeTab, searchQuery]);
+  }, [orders, activeTab, searchQuery, isLiveLoaded]);
 
 
 
@@ -252,7 +350,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
             <span>{isLoading ? 'Syncing...' : 'Live Sync'}</span>
           </button>
           <span className="text-xs font-bold text-slate-500 bg-white px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-2xs">
-            {filteredOrders.length} Orders Listed
+            {totalOrders || filteredOrders.length} Orders Listed
           </span>
         </div>
       </div>
@@ -285,14 +383,17 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
         {/* Status Filter Tabs (Scrollable on Mobile) */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100">
           {ORDER_STATUS_TABS.map((status) => {
-            const count = orders.filter((o) => o.status === status).length;
+            const count = statusCounts[status] ?? 0;
             const isActive = activeTab === status;
 
             return (
               <button
                 key={status}
                 type="button"
-                onClick={() => setActiveTab(status)}
+                onClick={() => {
+                  setActiveTab(status);
+                  setCurrentPage(1);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
                   isActive
                     ? 'bg-navy text-white shadow-xs'
@@ -542,6 +643,66 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination Footer */}
+        {totalOrders > 0 && totalPages > 1 && (
+          <div className="px-4 sm:px-6 py-3.5 bg-slate-50/70 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="text-slate-500">
+              Showing <strong className="text-navy">{(currentPage - 1) * PAGE_SIZE + 1}</strong> to{' '}
+              <strong className="text-navy">{Math.min(currentPage * PAGE_SIZE, totalOrders)}</strong> of{' '}
+              <strong className="text-navy">{totalOrders}</strong> orders
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage <= 1 || isLoading}
+                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                title="Previous Page"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              <div className="flex items-center gap-1">
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter((page) => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1)
+                  .map((page, index, array) => {
+                    const prev = array[index - 1];
+                    const showEllipsis = prev && page - prev > 1;
+
+                    return (
+                      <React.Fragment key={page}>
+                        {showEllipsis && <span className="px-1 text-slate-400">...</span>}
+                        <button
+                          type="button"
+                          onClick={() => setCurrentPage(page)}
+                          disabled={isLoading}
+                          className={`w-7 h-7 rounded-lg font-bold transition-all cursor-pointer ${
+                            currentPage === page
+                              ? 'bg-navy text-white shadow-xs'
+                              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                          }`}
+                        >
+                          {page}
+                        </button>
+                      </React.Fragment>
+                    );
+                  })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage >= totalPages || isLoading}
+                className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                title="Next Page"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         )}
       </div>

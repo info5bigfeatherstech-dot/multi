@@ -650,13 +650,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                       label="Orders"
                       isActive={currentTab === 'orders'}
                       onClick={() => handleTabClick('orders')}
-                      badge={
-                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                          currentTab === 'orders' ? 'bg-white/25 text-white' : 'bg-orange-100/90 text-[#A44101] border border-orange-200/70'
-                        }`}>
-                          {counts.orders}
-                        </span>
-                      }
                     />
                     <SidebarNavItem
                       icon={Zap}
@@ -671,15 +664,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                       label="Returns & Refunds"
                       isActive={currentTab === 'returns'}
                       onClick={() => handleTabClick('returns')}
-                      badge={
-                        counts.returns > 0 ? (
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                            currentTab === 'returns' ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-900 border border-amber-200/60'
-                          }`}>
-                            {counts.returns}
-                          </span>
-                        ) : undefined
-                      }
                     />
 
                     {/* RTO */}
@@ -688,15 +672,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                       label="RTO"
                       isActive={currentTab === 'rto'}
                       onClick={() => handleTabClick('rto')}
-                      badge={
-                        counts.rto > 0 ? (
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                            currentTab === 'rto' ? 'bg-white/25 text-white' : 'bg-rose-100 text-rose-800 border border-rose-200/60'
-                          }`}>
-                            {counts.rto}
-                          </span>
-                        ) : undefined
-                      }
                     />
 
                     {/* Out of Stock Query */}
@@ -705,15 +680,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                       label="Out of Stock Query"
                       isActive={currentTab === 'outofstock-query' || currentTab === 'outofstock'}
                       onClick={() => handleTabClick('outofstock-query')}
-                      badge={
-                        counts.oosInquiries > 0 ? (
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                            currentTab === 'outofstock-query' || currentTab === 'outofstock' ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-900 border border-amber-200/60'
-                          }`}>
-                            {counts.oosInquiries}
-                          </span>
-                        ) : undefined
-                      }
                     />
 
                     {/* Products (Collapsible Hierarchy) */}
@@ -732,13 +698,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                             label="All Products"
                             isActive={currentTab === 'products' || currentTab === 'products-all'}
                             onClick={() => handleTabClick('products-all')}
-                            badge={
-                              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                                currentTab === 'products' || currentTab === 'products-all' ? 'bg-white/25 text-white' : 'bg-slate-200/90 text-slate-700'
-                              }`}>
-                                {counts.products}
-                              </span>
-                            }
                           />
 
                           <SidebarSubItem
@@ -760,13 +719,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                             label="Inventory"
                             isActive={currentTab === 'products-inventory' || currentTab === 'outofstock'}
                             onClick={() => handleTabClick('products-inventory')}
-                            badge={
-                              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                                currentTab === 'products-inventory' || currentTab === 'outofstock' ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-900 border border-amber-200/60'
-                              }`}>
-                                2 Low
-                              </span>
-                            }
                           />
                         </div>
                       )}
@@ -796,13 +748,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                             label="Archived Products"
                             isActive={currentTab === 'products-archived' || currentTab === 'archived'}
                             onClick={() => handleTabClick('products-archived')}
-                            badge={
-                              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                                currentTab === 'products-archived' || currentTab === 'archived' ? 'bg-white/25 text-white' : 'bg-slate-200/90 text-slate-700'
-                              }`}>
-                                {counts.archived ?? 0}
-                              </span>
-                            }
                           />
                         </div>
                       )}
@@ -815,13 +760,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                         label="Reviews"
                         isExpanded={isReviewsExpanded}
                         onToggle={() => setIsReviewsExpanded(!isReviewsExpanded)}
-                        badge={
-                          counts.pendingReviews > 0 ? (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200/60">
-                              {counts.pendingReviews} Pending
-                            </span>
-                          ) : undefined
-                        }
                       />
 
                       {isReviewsExpanded && (
@@ -831,15 +769,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                             label="Customer Submissions"
                             isActive={currentTab === 'reviews-customer' || currentTab === 'reviews-submissions'}
                             onClick={() => handleTabClick('reviews-submissions')}
-                            badge={
-                              counts.pendingReviews > 0 ? (
-                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
-                                  currentTab === 'reviews-customer' || currentTab === 'reviews-submissions' ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-900 border border-amber-200/60'
-                                }`}>
-                                  {counts.pendingReviews}
-                                </span>
-                              ) : undefined
-                            }
                           />
 
                           <SidebarSubItem
@@ -854,13 +783,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                             label="All Product Reviews"
                             isActive={currentTab === 'reviews' || currentTab === 'reviews-product'}
                             onClick={() => handleTabClick('reviews-product')}
-                            badge={
-                              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                                currentTab === 'reviews' || currentTab === 'reviews-product' ? 'bg-white/25 text-white' : 'bg-slate-200/90 text-slate-700'
-                              }`}>
-                                {counts.totalReviews ?? 7}
-                              </span>
-                            }
                           />
 
                           <SidebarSubItem
@@ -900,13 +822,6 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                       label="Abandoned Carts"
                       isActive={currentTab === 'abandoned'}
                       onClick={() => handleTabClick('abandoned')}
-                      badge={
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                          currentTab === 'abandoned' ? 'bg-white/25 text-white' : 'bg-rose-500 text-white shadow-2xs'
-                        }`}>
-                          {counts.abandoned}
-                        </span>
-                      }
                     />
 
                     <SidebarNavItem
