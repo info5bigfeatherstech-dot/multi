@@ -101,7 +101,7 @@ export const Footer: React.FC<FooterProps> = ({
               />
             </a>
 
-            <p className="text-xs sm:text-[13px] text-slate-400 leading-relaxed">
+            <p className="text-xs sm:text-[13px] text-slate-400 leading-relaxed capitalize max-w-sm">
               India's trusted online shopping bazaar offering lowest discounted rates on kitchenware, smart gadgets, baby essentials, housekeeping tools, and lifestyle goods.
             </p>
 

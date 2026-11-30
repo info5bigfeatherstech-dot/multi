@@ -180,6 +180,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
   const [apiProducts, setApiProducts] = useState<ProductItem[]>([]);
   const [isLoadingApi, setIsLoadingApi] = useState<boolean>(false);
   const [page, setPage] = useState<number>(1);
+  const [visibleCount, setVisibleCount] = useState<number>(50);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [totalProducts, setTotalProducts] = useState<number>(0);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
@@ -266,6 +267,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
   // Reset page to 1 whenever filters change
   useEffect(() => {
     setPage(1);
+    setVisibleCount(50);
   }, [
     categoryId,
     selectedSubcategories,
@@ -301,6 +303,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
     setFilterSale(false);
     setSortBy('featured');
     setPage(1);
+    setVisibleCount(50);
     setIsMobileFilterOpen(false);
   }, [categoryId, initialSubcategory]);
 
@@ -671,6 +674,10 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
   const filteredProducts = useMemo(() => {
     return categoryProducts;
   }, [categoryProducts]);
+
+  const displayedProducts = useMemo(() => {
+    return filteredProducts.slice(0, visibleCount);
+  }, [filteredProducts, visibleCount]);
 
   const handleAddToCart = (product: ProductItem, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -1550,7 +1557,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-5 min-[1280px]:grid-cols-5 gap-2.5 sm:gap-3 lg:gap-3.5">
-                {filteredProducts.map((product) => {
+                {displayedProducts.map((product) => {
                   const isWishlisted = !!wishlistIds[product.id];
                   const isAdded = !!addedIds[product.id];
                   const isOutOfStock = product.inStock === false || (typeof (product as any).stock === 'number' && (product as any).stock <= 0);
@@ -1695,65 +1702,78 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
               </div>
             )}
 
-            {/* Continuous Product Loading (Load Next 50 Products instead of Pagination) */}
-            {filteredProducts.length > 0 && (
-              <div className="pt-8 pb-6 flex flex-col items-center justify-center gap-4">
-                {/* Progress bar and counter */}
-                <div className="flex flex-col items-center gap-2 max-w-sm w-full text-center px-4">
-                  <div className="flex items-center justify-between w-full text-xs font-semibold text-slate-600">
-                    <span>
-                      Showing <strong className="text-navy font-bold">{filteredProducts.length}</strong> of{' '}
-                      <strong className="text-navy font-bold">{totalProducts || filteredProducts.length}</strong> products
-                    </span>
-                    {filteredProducts.length >= 50 && (
-                      <span className="text-[#A44101] font-bold text-[11px] bg-[#A44101]/10 px-2 py-0.5 rounded-full">
-                        50+ loaded
+            {/* Continuous Product Loading (50 per batch, only shown when category has more than 50 products) */}
+            {filteredProducts.length > 0 && (filteredProducts.length > 50 || (page < totalPages && totalProducts > 50)) && (() => {
+              const effectiveTotal = page < totalPages ? Math.max(totalProducts, filteredProducts.length) : filteredProducts.length;
+              const hasMoreToShow = displayedProducts.length < filteredProducts.length || page < totalPages;
+              const remainingCount = Math.max(0, effectiveTotal - displayedProducts.length);
+              const nextBatchCount = Math.min(50, remainingCount || 50);
+
+              return (
+                <div className="pt-8 pb-6 flex flex-col items-center justify-center gap-4">
+                  {/* Progress bar and counter */}
+                  <div className="flex flex-col items-center gap-2 max-w-sm w-full text-center px-4">
+                    <div className="flex items-center justify-between w-full text-xs font-semibold text-slate-600">
+                      <span>
+                        Showing <strong className="text-navy font-bold">{displayedProducts.length}</strong> of{' '}
+                        <strong className="text-navy font-bold">{effectiveTotal}</strong> products
                       </span>
+                      {displayedProducts.length > 50 && (
+                        <span className="text-[#A44101] font-bold text-[11px] bg-[#A44101]/10 px-2 py-0.5 rounded-full">
+                          50+ loaded
+                        </span>
+                      )}
+                    </div>
+                    {effectiveTotal > 0 && (
+                      <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#A44101] to-[#C85202] rounded-full transition-all duration-500 ease-out"
+                          style={{
+                            width: `${Math.min(100, Math.round((displayedProducts.length / effectiveTotal) * 100))}%`,
+                          }}
+                        />
+                      </div>
                     )}
                   </div>
-                  {totalProducts > 0 && (
-                    <div className="w-full h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-[#A44101] to-[#C85202] rounded-full transition-all duration-500 ease-out"
-                        style={{
-                          width: `${Math.min(100, Math.round((filteredProducts.length / totalProducts) * 100))}%`,
-                        }}
-                      />
+
+                  {/* Load Next 50 Button or Finished Indicator */}
+                  {hasMoreToShow ? (
+                    <button
+                      type="button"
+                      disabled={isLoadingMore}
+                      onClick={() => {
+                        const nextVisible = visibleCount + 50;
+                        setVisibleCount(nextVisible);
+                        if (nextVisible > filteredProducts.length && page < totalPages) {
+                          setPage((p) => p + 1);
+                        }
+                      }}
+                      className="group inline-flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-[#A44101] to-[#C85202] hover:from-[#8C3701] hover:to-[#B34502] text-white font-bold text-sm shadow-md hover:shadow-lg active:scale-[0.99] transition-all cursor-pointer disabled:opacity-75 disabled:cursor-wait"
+                    >
+                      {isLoadingMore ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin text-white" />
+                          <span>Loading Next {nextBatchCount} Products...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-4 h-4 text-white group-hover:rotate-90 transition-transform duration-200" />
+                          <span>Load Next {nextBatchCount} Products</span>
+                          <span className="text-[11px] font-semibold bg-white/20 text-white px-2 py-0.5 rounded-full">
+                            +{nextBatchCount}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 bg-slate-100/90 px-5 py-2 rounded-full border border-slate-200/80 shadow-2xs">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>All {effectiveTotal} products loaded</span>
                     </div>
                   )}
                 </div>
-
-                {/* Load Next 50 Button or Finished Indicator */}
-                {(totalProducts > 0 ? filteredProducts.length < totalProducts : page < totalPages) ? (
-                  <button
-                    type="button"
-                    disabled={isLoadingMore}
-                    onClick={() => setPage((p) => p + 1)}
-                    className="group inline-flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-2xl bg-gradient-to-r from-[#A44101] to-[#C85202] hover:from-[#8C3701] hover:to-[#B34502] text-white font-bold text-sm shadow-md hover:shadow-lg active:scale-[0.99] transition-all cursor-pointer disabled:opacity-75 disabled:cursor-wait"
-                  >
-                    {isLoadingMore ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin text-white" />
-                        <span>Loading Next 50 Products...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-4 h-4 text-white group-hover:rotate-90 transition-transform duration-200" />
-                        <span>Load Next 50 Products</span>
-                        <span className="text-[11px] font-semibold bg-white/20 text-white px-2 py-0.5 rounded-full">
-                          +{Math.min(50, totalProducts > 0 ? Math.max(0, totalProducts - filteredProducts.length) : 50)}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 bg-slate-100/90 px-5 py-2 rounded-full border border-slate-200/80 shadow-2xs">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>All {totalProducts || filteredProducts.length} products loaded</span>
-                  </div>
-                )}
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
       </div>
