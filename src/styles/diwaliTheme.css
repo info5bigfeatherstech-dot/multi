@@ -21,7 +21,7 @@
   background-color: #FFFDF9;
   color: #1F2937;
   position: relative;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Scoped Display Font for Headings inside Home only */
