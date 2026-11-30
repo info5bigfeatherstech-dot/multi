@@ -202,8 +202,14 @@ export const adminDropshipperApi = {
     try {
       const res = await apiClient.get(`/admin/dropshipper/orders/${encodeURIComponent(orderId)}`, {
         useAdminAuth: true,
+        headers: { "x-storefront": "dropship" },
       } as any);
-      return res.data?.order || res.data?.data || res.data;
+      const order = res.data?.order || res.data?.data || res.data;
+      const dropshipper = res.data?.dropshipper || order?.dropshipper || null;
+      if (order && typeof order === "object" && dropshipper && !order.dropshipper) {
+        order.dropshipper = dropshipper;
+      }
+      return { order, dropshipper, ...(typeof order === "object" ? order : {}) };
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }

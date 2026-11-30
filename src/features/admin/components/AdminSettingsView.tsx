@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   SlidersHorizontal, 
@@ -32,7 +32,9 @@ import {
   adminCheckoutSettingsApi,
   adminShippingSettingsApi,
   adminShipmozoLabelSettingsApi,
-  adminStaffApi
+  adminStaffApi,
+  adminSameDayDeliveryApi,
+  type LabelSettingsStorefront,
 } from '../../../api/adminApi';
 import { AdminTab } from './AdminShell';
 import { AdminStaffView } from './AdminStaffView';
@@ -346,12 +348,6 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   const [sameDaySettings, setSameDaySettings] = useState<SameDaySettings>({
     enabled: false,
     pincodes: [],
-    openHour: 9,
-    cutoffHour: 14,
-    floorFeeInr: 0,
-    feeBuffer: 1.2,
-    warehouseLat: null,
-    warehouseLng: null,
   });
   const [sameDaySaving, setSameDaySaving] = useState(false);
   const [standardDeliverySettings, setStandardDeliverySettings] = useState<StandardDeliverySettings>({
@@ -362,9 +358,10 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   const fetchDeliverySettings = async () => {
     setDeliveryLoading(true);
     try {
-      const [settingsRes, whRes] = await Promise.allSettled([
+      const [settingsRes, whRes, sddRes] = await Promise.allSettled([
         adminShippingSettingsApi.getSettings(),
         adminShippingSettingsApi.getWarehouses(),
+        adminSameDayDeliveryApi.getSettings(),
       ]);
 
       if (settingsRes.status === 'fulfilled' && settingsRes.value) {
@@ -388,21 +385,17 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             ready: s.standardDelivery.ready,
           });
         }
-        if (s.sameDay) {
-          setSameDaySettings({
-            enabled: Boolean(s.sameDay.enabled),
-            pincodes: Array.isArray(s.sameDay.pincodes) ? s.sameDay.pincodes : [],
-            openHour: Number(s.sameDay.openHour) || 9,
-            cutoffHour: Number(s.sameDay.cutoffHour) || 14,
-            floorFeeInr: Number(s.sameDay.floorFeeInr) || 0,
-            feeBuffer: Number(s.sameDay.feeBuffer) || 1.2,
-            warehouseLat: s.sameDay.warehouseLat ?? null,
-            warehouseLng: s.sameDay.warehouseLng ?? null,
-            pincodeCount: s.sameDay.pincodeCount,
-            pincodeRestricted: s.sameDay.pincodeRestricted,
-            ready: s.sameDay.ready,
-          });
-        }
+      }
+
+      if (sddRes.status === 'fulfilled' && sddRes.value) {
+        const d = sddRes.value;
+        const pins = Array.isArray(d.pincodes) ? d.pincodes : [];
+        setSameDaySettings({
+          enabled: Boolean(d.enabled),
+          pincodes: pins,
+          pincodeCount: pins.length,
+          ready: Boolean(d.enabled && pins.length > 0),
+        });
       }
 
       if (whRes.status === 'fulfilled') {
@@ -466,14 +459,18 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   };
 
   // =========================================================================
-  // TAB 3: SHIPMOZO LABEL SETTINGS (Live Shipping Label API)
+  // TAB 3: CUSTOM LABEL SETTINGS (Standard ecomm | Dropshipper — independent)
   // =========================================================================
+  const [labelChannel, setLabelChannel] = useState<LabelSettingsStorefront>('ecomm');
   const [labelLoading, setLabelLoading] = useState(false);
   const [labelSaving, setLabelSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [labelPreviewScale, setLabelPreviewScale] = useState(1);
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const labelPreviewFrameRef = useRef<HTMLDivElement>(null);
+  const labelPreviewContentRef = useRef<HTMLDivElement>(null);
 
-  const [labelConfig, setLabelConfig] = useState({
+  const defaultLabelConfig = () => ({
     labelSize: '4x6',
     support: {
       showCustomerSupport: true,
@@ -521,6 +518,8 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     },
     miscellaneous: {
       showNotes: true,
+      notes:
+        "All disputes are subject to Haryana Jurisdiction only. Goods once sold will only be taken back or exchanged as per store's exchange and return policy.",
       showInvoiceNumber: true,
       showInvoiceDate: true,
       showOrderDate: true,
@@ -536,73 +535,89 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     },
   });
 
-  const fetchLabelSettings = async () => {
+  const [labelConfig, setLabelConfig] = useState(defaultLabelConfig);
+
+  const mapApiLabelSettingsToUi = (data: any) => {
+    const s = data?.settings && typeof data.settings === 'object' ? data.settings : data || {};
+    const misc = s.misc || s.miscellaneous || {};
+    const branding = s.branding || {};
+    const logoSrc = s.logo || {};
+    return {
+      labelSize: data?.labelSize || s.labelSize || '4x6',
+      support: {
+        showCustomerSupport: s.support?.showCustomerSupport ?? true,
+        mobile: s.support?.mobile || '',
+        email: s.support?.email || '',
+      },
+      delivery: {
+        showPaymentMode: s.delivery?.showPaymentMode ?? true,
+        showCustomerAddress: s.delivery?.showCustomerAddress ?? true,
+        showCustomerPhone: s.delivery?.showCustomerPhone ?? true,
+        showOrderBarcode: s.delivery?.showOrderBarcode ?? true,
+        showAwbBarcode: s.delivery?.showAwbBarcode ?? true,
+        showRoutingCode: s.delivery?.showRoutingCode ?? true,
+        showRtoRoutingCode: s.delivery?.showRtoRoutingCode ?? false,
+        showDimension: s.delivery?.showDimension ?? true,
+        showWeight: s.delivery?.showWeight ?? true,
+      },
+      pickup: {
+        showPickupName: s.pickup?.showPickupName ?? true,
+        showPickupAddress: s.pickup?.showPickupAddress ?? true,
+        showPickupPhone: s.pickup?.showPickupPhone ?? true,
+        showRtoName: s.pickup?.showRtoName ?? true,
+        showRtoAddress: s.pickup?.showRtoAddress ?? true,
+        showGstin: s.pickup?.showGstin ?? false,
+        gstin: s.pickup?.gstin || '',
+        sellerName: s.pickup?.sellerName || '',
+      },
+      products: {
+        showItem: s.products?.showItem ?? true,
+        showSku: s.products?.showSku ?? true,
+        showQty: s.products?.showQty ?? true,
+        showPrice: s.products?.showPrice ?? true,
+        showTotal: s.products?.showTotal ?? true,
+        showHsn: s.products?.showHsn ?? false,
+        showTaxableAmount: s.products?.showTaxableAmount ?? false,
+        showDiscount: s.products?.showDiscount ?? true,
+        showPlatformFee: s.products?.showPlatformFee ?? false,
+        showShippingCharges: s.products?.showShippingCharges ?? true,
+        showCollectableAmount: s.products?.showCollectableAmount ?? true,
+        showTotalQuantity: s.products?.showTotalQuantity ?? true,
+        showAllItems: s.products?.showAllItems ?? false,
+        maxItems: Number(s.products?.maxLineItems ?? s.products?.maxItems ?? 10) || 10,
+        trimSkuUpto: Number(s.products?.trimSkuUpto ?? 10) || 10,
+        trimProductNameUpto: Number(s.products?.trimProductNameUpto ?? 17) || 17,
+      },
+      miscellaneous: {
+        showNotes: misc.showNotes ?? true,
+        notes:
+          typeof misc.notes === 'string' && misc.notes.trim()
+            ? misc.notes
+            : "All disputes are subject to Haryana Jurisdiction only. Goods once sold will only be taken back or exchanged as per store's exchange and return policy.",
+        showInvoiceNumber: misc.showInvoiceNumber ?? true,
+        showInvoiceDate: misc.showInvoiceDate ?? true,
+        showOrderDate: misc.showOrderDate ?? true,
+        showOrderTotal: misc.showOrderTotal ?? true,
+        showEwayBillNo: misc.showEwayBill ?? misc.showEwayBillNo ?? true,
+        showPoweredByStore: misc.showPoweredBy ?? misc.showPoweredByStore ?? true,
+        showAutoGeneratedDisclaimer: misc.showAutoGeneratedDisclaimer ?? true,
+      },
+      logo: {
+        enabled: branding.showLogo ?? logoSrc.enabled ?? true,
+        url: branding.logoUrl || logoSrc.url || '',
+        placement: logoSrc.placement || 'top-left',
+      },
+    };
+  };
+
+  const fetchLabelSettings = async (channel: LabelSettingsStorefront = labelChannel) => {
     setLabelLoading(true);
     try {
-      const data = await adminShipmozoLabelSettingsApi.getSettings();
+      const data = await adminShipmozoLabelSettingsApi.getSettings(channel);
       if (data) {
-        setLabelConfig({
-          labelSize: data.labelSize || '4x6',
-          support: {
-            showCustomerSupport: data.support?.showCustomerSupport ?? true,
-            mobile: data.support?.mobile || '',
-            email: data.support?.email || '',
-          },
-          delivery: {
-            showPaymentMode: data.delivery?.showPaymentMode ?? true,
-            showCustomerAddress: data.delivery?.showCustomerAddress ?? true,
-            showCustomerPhone: data.delivery?.showCustomerPhone ?? true,
-            showOrderBarcode: data.delivery?.showOrderBarcode ?? true,
-            showAwbBarcode: data.delivery?.showAwbBarcode ?? true,
-            showRoutingCode: data.delivery?.showRoutingCode ?? true,
-            showRtoRoutingCode: data.delivery?.showRtoRoutingCode ?? false,
-            showDimension: data.delivery?.showDimension ?? true,
-            showWeight: data.delivery?.showWeight ?? true,
-          },
-          pickup: {
-            showPickupName: data.pickup?.showPickupName ?? true,
-            showPickupAddress: data.pickup?.showPickupAddress ?? true,
-            showPickupPhone: data.pickup?.showPickupPhone ?? true,
-            showRtoName: data.pickup?.showRtoName ?? true,
-            showRtoAddress: data.pickup?.showRtoAddress ?? true,
-            showGstin: data.pickup?.showGstin ?? false,
-            gstin: data.pickup?.gstin || '',
-            sellerName: data.pickup?.sellerName || '',
-          },
-          products: {
-            showItem: data.products?.showItem ?? true,
-            showSku: data.products?.showSku ?? true,
-            showQty: data.products?.showQty ?? true,
-            showPrice: data.products?.showPrice ?? true,
-            showTotal: data.products?.showTotal ?? true,
-            showHsn: data.products?.showHsn ?? false,
-            showTaxableAmount: data.products?.showTaxableAmount ?? false,
-            showDiscount: data.products?.showDiscount ?? true,
-            showPlatformFee: data.products?.showPlatformFee ?? false,
-            showShippingCharges: data.products?.showShippingCharges ?? true,
-            showCollectableAmount: data.products?.showCollectableAmount ?? true,
-            showTotalQuantity: data.products?.showTotalQuantity ?? true,
-            showAllItems: data.products?.showAllItems ?? false,
-            maxItems: data.products?.maxItems ? Number(data.products.maxItems) : 10,
-            trimSkuUpto: data.products?.trimSkuUpto ? Number(data.products.trimSkuUpto) : 10,
-            trimProductNameUpto: data.products?.trimProductNameUpto ? Number(data.products.trimProductNameUpto) : 17,
-          },
-          miscellaneous: {
-            showNotes: data.miscellaneous?.showNotes ?? true,
-            showInvoiceNumber: data.miscellaneous?.showInvoiceNumber ?? true,
-            showInvoiceDate: data.miscellaneous?.showInvoiceDate ?? true,
-            showOrderDate: data.miscellaneous?.showOrderDate ?? true,
-            showOrderTotal: data.miscellaneous?.showOrderTotal ?? true,
-            showEwayBillNo: data.miscellaneous?.showEwayBillNo ?? true,
-            showPoweredByStore: data.miscellaneous?.showPoweredByStore ?? true,
-            showAutoGeneratedDisclaimer: data.miscellaneous?.showAutoGeneratedDisclaimer ?? true,
-          },
-          logo: {
-            enabled: data.logo?.enabled ?? true,
-            url: data.logo?.url || '',
-            placement: data.logo?.placement || 'top-left',
-          },
-        });
+        setLabelConfig(mapApiLabelSettingsToUi(data));
+      } else {
+        setLabelConfig(defaultLabelConfig());
       }
     } catch (err: any) {
       showToast(`Failed to load label settings: ${err.message || 'Error'}`, 'error');
@@ -615,8 +630,24 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     if (e) e.preventDefault();
     setLabelSaving(true);
     try {
-      await adminShipmozoLabelSettingsApi.updateSettings(labelConfig);
-      showToast('Shipmozo 4×6 label preferences saved successfully! ✓');
+      const payload = {
+        support: labelConfig.support,
+        delivery: labelConfig.delivery,
+        pickup: labelConfig.pickup,
+        products: {
+          ...labelConfig.products,
+          maxLineItems: labelConfig.products.maxItems,
+        },
+        miscellaneous: labelConfig.miscellaneous,
+        logo: labelConfig.logo,
+      };
+      await adminShipmozoLabelSettingsApi.updateSettings(payload, labelChannel);
+      showToast(
+        labelChannel === 'dropship'
+          ? 'Dropshipper custom label settings saved ✓'
+          : 'Standard custom label settings saved ✓'
+      );
+      await fetchLabelSettings(labelChannel);
     } catch (err: any) {
       showToast(`Failed to save label settings: ${err.message || 'Error'}`, 'error');
     } finally {
@@ -629,13 +660,17 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     if (!file) return;
     setUploadingLogo(true);
     try {
-      const res = await adminShipmozoLabelSettingsApi.uploadLogo(file);
+      const res = await adminShipmozoLabelSettingsApi.uploadLogo(file, labelChannel);
       const newUrl = res?.logoUrl || res?.url || res?.data?.logoUrl || URL.createObjectURL(file);
       setLabelConfig((prev) => ({
         ...prev,
         logo: { ...prev.logo, url: newUrl, enabled: true },
       }));
-      showToast('Label brand logo uploaded successfully! ✓');
+      showToast(
+        labelChannel === 'dropship'
+          ? 'Dropshipper label logo uploaded ✓'
+          : 'Standard label logo uploaded ✓'
+      );
     } catch (err: any) {
       showToast(`Logo upload failed: ${err.message || 'Error'}`, 'error');
     } finally {
@@ -646,7 +681,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
 
   const handleRemoveLogo = async () => {
     try {
-      await adminShipmozoLabelSettingsApi.removeLogo();
+      await adminShipmozoLabelSettingsApi.removeLogo(labelChannel);
       setLabelConfig((prev) => ({
         ...prev,
         logo: { ...prev.logo, url: '', enabled: false },
@@ -657,44 +692,113 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     }
   };
 
+  // Keep full label visible inside the 4×6 frame (Standard + Dropshipper share this preview).
+  useLayoutEffect(() => {
+    if (currentTab !== 'settings-label-settings' || labelLoading) return;
+
+    const fitPreview = () => {
+      const frame = labelPreviewFrameRef.current;
+      const content = labelPreviewContentRef.current;
+      if (!frame || !content) return;
+      const frameH = frame.clientHeight;
+      const frameW = frame.clientWidth;
+      if (!frameH || !frameW) {
+        setLabelPreviewScale(1);
+        return;
+      }
+      // Measure natural height at the frame width (ignore current scale).
+      const prevTransform = content.style.transform;
+      const prevWidth = content.style.width;
+      content.style.transform = 'none';
+      content.style.width = `${frameW}px`;
+      const contentH = Math.max(content.scrollHeight, content.offsetHeight, 1);
+      content.style.transform = prevTransform;
+      content.style.width = prevWidth;
+      const next = Math.min(1, frameH / contentH);
+      setLabelPreviewScale(Number.isFinite(next) && next > 0.05 ? next : 1);
+    };
+
+    fitPreview();
+    const raf = window.requestAnimationFrame(fitPreview);
+    window.addEventListener('resize', fitPreview);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', fitPreview);
+    };
+  }, [currentTab, labelLoading, labelChannel, labelConfig]);
+
   const handlePrintLabel = () => {
-    const printContent = document.getElementById('shipmozo-4x6-label-preview-content');
+    const printContent = labelPreviewContentRef.current;
     if (!printContent) {
       window.print();
       return;
     }
-    const printWindow = window.open('', '_blank', 'width=520,height=750');
+    const printWindow = window.open('', '_blank', 'width=420,height=650');
     if (printWindow) {
       printWindow.document.write(`
         <!DOCTYPE html>
         <html>
           <head>
-            <title>Shipmozo 4x6 Thermal Label</title>
+            <title>Shipping Label 4×6</title>
             <style>
               @page {
                 size: 4in 6in;
                 margin: 0;
               }
-              body {
+              html, body {
                 margin: 0;
-                padding: 12px;
+                padding: 0;
+                width: 4in;
+                height: 6in;
+                overflow: hidden;
+                background: #fff;
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
-                background-color: #ffffff;
               }
-              * {
-                box-sizing: border-box;
+              * { box-sizing: border-box; }
+              .print-frame {
+                width: 4in;
+                height: 6in;
+                overflow: hidden;
+                position: relative;
+                background: #fff;
+              }
+              .print-sheet {
+                width: 4in;
+                transform-origin: top left;
+                background: #fff;
+              }
+              @media print {
+                html, body, .print-frame {
+                  width: 4in !important;
+                  height: 6in !important;
+                  overflow: hidden !important;
+                }
               }
             </style>
           </head>
           <body>
-            ${printContent.innerHTML}
+            <div class="print-frame">
+              <div class="print-sheet" id="print-sheet">${printContent.innerHTML}</div>
+            </div>
             <script>
               window.onload = function() {
+                var frame = document.querySelector('.print-frame');
+                var sheet = document.getElementById('print-sheet');
+                if (frame && sheet) {
+                  var fh = frame.clientHeight || (6 * 96);
+                  var fw = frame.clientWidth || (4 * 96);
+                  var ch = sheet.scrollHeight || sheet.offsetHeight || fh;
+                  var cw = sheet.scrollWidth || sheet.offsetWidth || fw;
+                  var scale = Math.min(1, fw / Math.max(cw, 1), fh / Math.max(ch, 1));
+                  sheet.style.transform = 'scale(' + scale + ')';
+                }
                 window.focus();
-                window.print();
-                window.close();
+                setTimeout(function() {
+                  window.print();
+                  window.close();
+                }, 180);
               };
             </script>
           </body>
@@ -706,18 +810,18 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     }
   };
 
-  // Initial fetch based on current active tab
+  // Initial fetch based on current active tab (+ label channel switch)
   useEffect(() => {
     if (currentTab === 'settings-controls' || currentTab === 'settings') {
       fetchStoreControls();
     } else if (currentTab === 'settings-delivery' || currentTab === 'settings-shipping') {
       fetchDeliverySettings();
     } else if (currentTab === 'settings-label-settings') {
-      fetchLabelSettings();
+      fetchLabelSettings(labelChannel);
     } else if (currentTab === 'settings-profile') {
       fetchProfile();
     }
-  }, [currentTab]);
+  }, [currentTab, labelChannel]);
 
   // If user selected Staff inside settings, render the full AdminStaffView
   if (currentTab === 'settings-staff') {
@@ -1738,24 +1842,18 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                 onSave={async (next) => {
                   setSameDaySaving(true);
                   try {
-                    const saved = await adminShippingSettingsApi.updateSettings({ sameDay: next });
-                    if (saved?.sameDay) {
-                      setSameDaySettings({
-                        enabled: Boolean(saved.sameDay.enabled),
-                        pincodes: Array.isArray(saved.sameDay.pincodes) ? saved.sameDay.pincodes : next.pincodes,
-                        openHour: Number(saved.sameDay.openHour) || next.openHour,
-                        cutoffHour: Number(saved.sameDay.cutoffHour) || next.cutoffHour,
-                        floorFeeInr: Number(saved.sameDay.floorFeeInr) || next.floorFeeInr,
-                        feeBuffer: Number(saved.sameDay.feeBuffer) || next.feeBuffer,
-                        warehouseLat: saved.sameDay.warehouseLat ?? next.warehouseLat,
-                        warehouseLng: saved.sameDay.warehouseLng ?? next.warehouseLng,
-                        pincodeCount: saved.sameDay.pincodeCount,
-                        pincodeRestricted: saved.sameDay.pincodeRestricted,
-                        ready: saved.sameDay.ready,
-                      });
-                    } else {
-                      setSameDaySettings(next);
-                    }
+                    const saved = await adminSameDayDeliveryApi.updateSettings({
+                      enabled: next.enabled,
+                      pincodes: next.pincodes,
+                    });
+                    const pins = Array.isArray(saved?.pincodes) ? saved.pincodes : next.pincodes;
+                    const enabled = saved?.enabled != null ? Boolean(saved.enabled) : next.enabled;
+                    setSameDaySettings({
+                      enabled,
+                      pincodes: pins,
+                      pincodeCount: pins.length,
+                      ready: Boolean(enabled && pins.length > 0),
+                    });
                     showToast('Same Day delivery settings saved');
                   } catch (err: any) {
                     showToast(`Failed to save Same Day settings: ${err.message || 'Error'}`, 'error');
@@ -2289,7 +2387,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
       )}
 
       {/* =========================================================================
-          TAB 3: SHIPMOZO LABEL SETTINGS VIEW
+          TAB 3: CUSTOM LABEL SETTINGS VIEW
          ========================================================================= */}
       {currentTab === 'settings-label-settings' && (
         <div className="space-y-6">
@@ -2297,14 +2395,38 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200/80 pb-5">
             <div>
               <h1 className="text-2xl font-bold text-[#0F172A] tracking-tight">
-                Shipmozo label settings
+                Custom shipping label settings
               </h1>
               <p className="text-xs text-slate-500 mt-1">
-                Applies only to E-comm Shipmozo orders. Shiprocket labels are unchanged. Print size is 4×6 inch.
+                Separate configs for Standard and Dropshipper orders. Custom download uses this layout for any courier. Print size is 4×6 inch.
               </p>
+              <div className="mt-3 inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setLabelChannel('ecomm')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    labelChannel === 'ecomm'
+                      ? 'bg-white text-[#A44101] shadow-sm border border-slate-200'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Standard (E-comm)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLabelChannel('dropship')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    labelChannel === 'dropship'
+                      ? 'bg-white text-[#A44101] shadow-sm border border-slate-200'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  Dropshipper
+                </button>
+              </div>
               <div className="mt-1.5">
                 <span className="text-[11px] font-bold tracking-wider text-[#A44101] uppercase">
-                  STOREFRONT: E-COMM
+                  {labelChannel === 'dropship' ? 'STOREFRONT: DROPSHIP (isolated)' : 'STOREFRONT: E-COMM'}
                 </span>
               </div>
             </div>
@@ -2312,11 +2434,11 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
             <button
               type="button"
               onClick={() => handleSaveLabelSettings()}
-              disabled={labelSaving}
+              disabled={labelSaving || labelLoading}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-bold transition-all shadow-xs cursor-pointer disabled:opacity-70 self-start"
             >
               {labelSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              <span>Save</span>
+              <span>{labelChannel === 'dropship' ? 'Save Dropshipper' : 'Save Standard'}</span>
             </button>
           </div>
 
@@ -2688,7 +2810,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                         className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs sm:text-sm text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:border-[#A44101] focus:bg-white transition-all"
                       />
                       <p className="text-[11px] text-slate-400 mt-1">
-                        Not coming from Shipmozo warehouse, so you can set it here.
+                        Optional override for the name printed under Shipped By / return-to.
                       </p>
                     </div>
 
@@ -2954,7 +3076,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                           }
                           className="rounded accent-[#A44101] w-4 h-4 cursor-pointer"
                         />
-                        <span>Notes</span>
+                        <span>Notes / legal text</span>
                       </label>
 
                       <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-[#0F172A]">
@@ -3066,6 +3188,33 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                       </label>
                     </div>
                   </div>
+
+                  {labelConfig.miscellaneous.showNotes && (
+                    <div className="space-y-1.5 pt-1">
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        Editable notes (prints on label footer)
+                      </label>
+                      <textarea
+                        value={labelConfig.miscellaneous.notes || ''}
+                        onChange={(e) =>
+                          setLabelConfig((prev) => ({
+                            ...prev,
+                            miscellaneous: {
+                              ...prev.miscellaneous,
+                              notes: e.target.value.slice(0, 500),
+                            },
+                          }))
+                        }
+                        rows={3}
+                        maxLength={500}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 focus:bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#A44101] resize-y min-h-[72px]"
+                        placeholder="Jurisdiction / return policy text shown on the label…"
+                      />
+                      <p className="text-[10px] text-slate-400">
+                        {(labelConfig.miscellaneous.notes || '').length}/500 characters · Save to apply on real labels
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -3087,14 +3236,29 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                   </button>
                 </div>
 
-                {/* 4×6 Thermal Label Simulation Container */}
+                {/* 4×6 frame — full label scaled to fit so nothing is clipped (Standard + Dropshipper) */}
                 <div className="bg-slate-100/70 p-3 sm:p-4 rounded-xl border border-slate-200/80 shadow-2xs">
                   <div
-                    id="shipmozo-4x6-label-preview-content"
-                    className="bg-white border border-slate-300 shadow-sm text-black font-sans text-[11px] leading-tight select-none overflow-hidden"
+                    ref={labelPreviewFrameRef}
+                    className="relative mx-auto w-full max-w-[360px] overflow-hidden bg-white border border-slate-300 shadow-sm"
+                    style={{ aspectRatio: '4 / 6' }}
+                  >
+                  <div
+                    id="custom-4x6-label-preview-content"
+                    ref={labelPreviewContentRef}
+                    className="bg-white text-black font-sans text-[9.5px] leading-tight select-none w-full"
+                    style={{
+                      transform: `scale(${labelPreviewScale})`,
+                      transformOrigin: 'top left',
+                      // Widen before scale so visual width still fills the 4×6 frame
+                      width:
+                        labelPreviewScale > 0 && labelPreviewScale < 0.999
+                          ? `${(100 / labelPreviewScale).toFixed(3)}%`
+                          : '100%',
+                    }}
                   >
                     {/* SECTION 1: Ship To (Left) & Brand Logo (Right) */}
-                    <div className="p-2.5 flex items-start justify-between min-h-[90px]">
+                    <div className="p-2 flex items-start justify-between">
                       <div className="space-y-0.5 max-w-[65%]">
                         <div className="font-bold text-xs text-black">Ship To</div>
                         <div className="font-semibold text-[11px] text-black">John Wick</div>
@@ -3333,28 +3497,36 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                       </div>
                     </div>
 
-                    {/* SECTION 6: Legal Jurisdiction Disclaimer Box */}
-                    <div className="m-1.5 p-1.5 border border-black text-[7.5px] leading-tight space-y-1">
-                      <div>
-                        All disputes are subject to Haryana Jurisdiction only. Goods once sold will only be taken back or exchanged as per store's exchange and return policy.
+                    {/* SECTION 6: Editable notes (legal / policy) — separate from footer */}
+                    {labelConfig.miscellaneous.showNotes && labelConfig.miscellaneous.notes ? (
+                      <div className="mx-1.5 mt-1 mb-0.5 p-1.5 border border-black text-[7px] leading-snug whitespace-normal break-words">
+                        {labelConfig.miscellaneous.notes}
                       </div>
-                      <div className="flex items-center justify-between pt-0.5">
-                        <span>
+                    ) : null}
+
+                    {/* SECTION 7: Footer row (disclaimer + powered by) — outside notes box */}
+                    {(labelConfig.miscellaneous.showAutoGeneratedDisclaimer ||
+                      labelConfig.miscellaneous.showPoweredByStore) && (
+                      <div className="mx-1.5 mb-1.5 mt-0.5 flex items-center justify-between gap-2 text-[6.5px] leading-tight">
+                        <span className="min-w-0 flex-1">
                           {labelConfig.miscellaneous.showAutoGeneratedDisclaimer
                             ? 'This is an auto-generated label and does not require any signature.'
                             : ''}
                         </span>
-                        <span className="font-semibold">
-                          {labelConfig.miscellaneous.showPoweredByStore ? 'Powered By Shipmozo' : ''}
+                        <span className="font-semibold shrink-0">
+                          {labelConfig.miscellaneous.showPoweredByStore
+                            ? `Powered By ${labelConfig.pickup.sellerName || 'Store'}`
+                            : ''}
                         </span>
                       </div>
-                    </div>
+                    )}
+                  </div>
                   </div>
                 </div>
 
                 {/* Subtext below preview */}
                 <p className="text-[11px] text-slate-400 px-1 leading-normal">
-                  Preview stays here while you change fields on the left. Print uses 4×6 paper. Example barcodes in preview; real Shipmozo orders print the actual AWB and order ID.
+                  Full label is scaled to fit the 4×6 frame (nothing cut off). Print also fits one 4×6 page. Sample barcodes here; real orders print the actual AWB and order ID.
                 </p>
               </div>
             </div>
