@@ -6,7 +6,7 @@
  * All other routes and flows (Cart, Checkout, Product Details, Auth, Admin, etc.)
  * remain 100% untouched regardless of this flag.
  */
-export const DIWALI_THEME = true;
+export const DIWALI_THEME = false;
 
 export const DIWALI_CONFIG = {
   // Festive sale end date for the countdown strip (Nov 15, 2026 Midnight)
