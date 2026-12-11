@@ -1213,10 +1213,10 @@ export const storefrontReviewsApi = {
     try {
       let res;
       try {
-        res = await apiClient.get(`/products/${encodeURIComponent(productId)}/reviews/summary`);
+        res = await apiClient.get(`/product-reviews/public/${encodeURIComponent(productId)}/summary`);
       } catch (err: any) {
         if (err?.response?.status === 404) {
-          res = await apiClient.get(`/product-reviews/public/${encodeURIComponent(productId)}/summary`);
+          res = await apiClient.get(`/products/${encodeURIComponent(productId)}/reviews/summary`);
         } else {
           throw err;
         }
@@ -1272,10 +1272,10 @@ export const storefrontReviewsApi = {
     try {
       let res;
       try {
-        res = await apiClient.get(`/products/${encodeURIComponent(productId)}/reviews`, { params });
+        res = await apiClient.get(`/product-reviews/public/${encodeURIComponent(productId)}`, { params });
       } catch (err: any) {
         if (err?.response?.status === 404) {
-          res = await apiClient.get(`/product-reviews/public/${encodeURIComponent(productId)}`, { params });
+          res = await apiClient.get(`/products/${encodeURIComponent(productId)}/reviews`, { params });
         } else {
           throw err;
         }
@@ -1327,10 +1327,10 @@ export const storefrontReviewsApi = {
     try {
       let res;
       try {
-        res = await apiClient.get(`/products/${encodeURIComponent(productId)}/reviews/mine`);
+        res = await apiClient.get(`/product-reviews/mine/${encodeURIComponent(productId)}`);
       } catch (err: any) {
         if (err?.response?.status === 404) {
-          res = await apiClient.get(`/product-reviews/mine/${encodeURIComponent(productId)}`);
+          res = await apiClient.get(`/products/${encodeURIComponent(productId)}/reviews/mine`);
         } else {
           throw err;
         }
@@ -1373,9 +1373,13 @@ export const storefrontReviewsApi = {
     try {
       let res;
       try {
-        res = await apiClient.get(`/products/${encodeURIComponent(productId)}/reviews/eligibility`);
-      } catch {
         res = await apiClient.get(`/product-reviews/eligibility/${encodeURIComponent(productId)}`);
+      } catch (err: any) {
+        if (err?.response?.status === 404) {
+          res = await apiClient.get(`/products/${encodeURIComponent(productId)}/reviews/eligibility`);
+        } else {
+          throw err;
+        }
       }
       return res.data?.eligibility || res.data?.data?.eligibility || res.data?.data || res.data || null;
     } catch {
@@ -1411,12 +1415,12 @@ export const storefrontReviewsApi = {
         });
 
         try {
-          res = await apiClient.post(`/products/${encodeURIComponent(payload.productId)}/reviews`, fd, {
+          res = await apiClient.post('/product-reviews', fd, {
             headers: { 'Content-Type': 'multipart/form-data' },
           });
         } catch (err: any) {
           if (err?.response?.status === 404) {
-            res = await apiClient.post('/product-reviews', fd, {
+            res = await apiClient.post(`/products/${encodeURIComponent(payload.productId)}/reviews`, fd, {
               headers: { 'Content-Type': 'multipart/form-data' },
             });
           } else {
@@ -1432,10 +1436,10 @@ export const storefrontReviewsApi = {
         };
 
         try {
-          res = await apiClient.post(`/products/${encodeURIComponent(payload.productId)}/reviews`, body);
+          res = await apiClient.post('/product-reviews', body);
         } catch (err: any) {
           if (err?.response?.status === 404) {
-            res = await apiClient.post('/product-reviews', body);
+            res = await apiClient.post(`/products/${encodeURIComponent(payload.productId)}/reviews`, body);
           } else {
             throw err;
           }
