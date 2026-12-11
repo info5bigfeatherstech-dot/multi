@@ -321,8 +321,8 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
           </div>
         </div>
 
-        {/* 4-Column Responsive Grid displaying all category cards directly */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-5">
+        {/* Responsive Square Card Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 md:gap-5">
           {displayedCategories.map((cat, idx) => (
             <CategoryCard 
               key={cat.id} 
@@ -363,7 +363,7 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
       transition={{ delay: shouldReduceMotion ? 0 : index * 0.04, duration: 0.3 }}
       whileHover={shouldReduceMotion ? {} : { y: -4, scale: 1.02 }}
       onClick={onClick}
-      className={`category-card-${category.id} group rounded-2xl sm:rounded-3xl border border-slate-200/80 hover:border-[#A44101]/50 shadow-xs hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col cursor-pointer relative aspect-[16/11] sm:aspect-[7/4.5] ${
+      className={`category-card-${category.id} group rounded-[32px] sm:rounded-[44px] border border-slate-200/80 hover:border-[#A44101]/50 shadow-xs hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col cursor-pointer relative aspect-square ${
         showImage ? (category.bgColor || 'bg-slate-900') : 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 text-white'
       }`}
       role="button"
@@ -376,13 +376,13 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
       }}
       aria-label={`Explore ${category.name}`}
     >
-      {/* 1. Flatlay Product Photography Background (only if coming from backend) */}
+      {/* 1. Category Artwork Background (1:1 square fits width & height cleanly) */}
       {showImage ? (
         <>
           <img
             src={category.imageUrl}
             alt={category.name}
-            className="absolute inset-0 w-full h-full object-cover group-hover:scale-108 transition-transform duration-700 ease-out"
+            className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
             loading="lazy"
             onError={() => setImgError(true)}
           />

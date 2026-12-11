@@ -327,7 +327,7 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
     {
       step: 1,
       title: 'Order Placed & Confirmed',
-      desc: 'Order registered in Apna Bharat Bazaar system',
+      desc: 'Order registered in Mehta Mart system',
       time: order?.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Verified',
       isCompleted: trackingStep >= 1,
     },

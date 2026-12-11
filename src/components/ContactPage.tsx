@@ -358,11 +358,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
                       className="w-full py-3.5 px-6 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white text-xs sm:text-sm font-black transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 active:scale-98"
                     >
                       {isSubmitting ? (
-                        <span>Submitting Ticket to {TARGET_SUPPORT_EMAIL}...</span>
+                        <span>Submitting Ticket...</span>
                       ) : (
                         <>
                           <Send className="w-4 h-4" />
-                          <span>Submit Ticket to {TARGET_SUPPORT_EMAIL}</span>
+                          <span>Submit Ticket</span>
                         </>
                       )}
                     </button>

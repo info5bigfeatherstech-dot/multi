@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   ChevronLeft, 
   ChevronRight, 
-  ArrowRight, 
   ShieldCheck, 
   Truck, 
   Percent, 
@@ -306,7 +305,6 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
             <ul className="flex-1 min-h-0 divide-y divide-slate-100 flex flex-col justify-between py-1">
               {sidebarCategories.map((cat, idx) => {
                 const IconComponent = cat.icon || getCategoryIcon(cat.name || '', cat.id || '');
-                const hasSubcategories = Boolean(cat.subcategories && cat.subcategories.length > 0);
                 const isHoveredItem = hoveredCatIdx === idx;
 
                 return (
@@ -333,22 +331,11 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
                         <IconComponent className={`w-3.5 h-3.5 shrink-0 transition-colors ${
                           isHoveredItem ? 'text-[#A44101]' : 'text-slate-500 group-hover:text-[#A44101]'
                         }`} />
-                        <span className={`text-[11.5px] xl:text-[12px] truncate ${
+                        <span className={`text-[12.5px] xl:text-[13px] truncate ${
                           isHoveredItem ? 'text-[#A44101] font-bold' : 'font-medium text-slate-800'
                         }`}>
                           {cat.name}
                         </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0 ml-1">
-                        {hasSubcategories ? (
-                          <ChevronRight className={`w-3.5 h-3.5 transition-all ${
-                            isHoveredItem ? 'text-[#A44101] translate-x-0.5' : 'text-slate-300 group-hover:text-[#A44101] group-hover:translate-x-0.5'
-                          }`} />
-                        ) : (
-                          <ArrowRight className={`w-3.5 h-3.5 transition-all ${
-                            isHoveredItem ? 'text-[#A44101] translate-x-0.5' : 'text-slate-300 group-hover:text-[#A44101] group-hover:translate-x-0.5'
-                          }`} />
-                        )}
                       </div>
                     </button>
                   </li>
@@ -424,13 +411,12 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
               <button
                 type="button"
                 onClick={() => onSelectCategory?.('explore-all')}
-                className="w-full flex items-center justify-between text-navy hover:text-[#A44101] transition-colors cursor-pointer text-xs font-bold"
+                className="w-full flex items-center justify-between text-navy hover:text-[#A44101] transition-colors cursor-pointer text-[13px] font-bold"
               >
                 <span className="flex items-center gap-2">
                   <LayoutGrid className="w-3.5 h-3.5 text-[#A44101]" />
                   <span>View All Categories</span>
                 </span>
-                <ArrowRight className="w-3 h-3 text-[#A44101]" />
               </button>
             </div>
           </aside>
@@ -615,7 +601,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
               </div>
               <div className="min-w-0">
                 <h4 className="font-bold text-xs sm:text-[13px] text-navy leading-tight truncate">
-                  Zero Minimum Order
+                  No Minimum Order Quantity
                 </h4>
                 <p className="text-[10px] sm:text-[11px] text-slate-500 mt-0.5 truncate">
                   Buy 1 piece or bulk

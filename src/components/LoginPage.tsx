@@ -260,11 +260,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           type="button"
           onClick={onBackToStore}
           className="flex items-center gap-3 group cursor-pointer focus:outline-none"
-          title="Return to Apna Bharat Bazaar Home"
+          title="Return to Mehta Mart Home"
         >
           <img
             src="/images/logo.jpeg"
-            alt="Apna Bharat Bazaar"
+            alt="Mehta Mart"
             className="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover shadow-sm ring-2 ring-[#A44101]/30 group-hover:scale-105 transition-transform"
           />
           <div className="text-left">
@@ -432,7 +432,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               <p className="text-xs sm:text-sm text-slate-500 font-normal mt-1.5 leading-relaxed">
                 {mode === "login"
                   ? "Sign in with your registered email or mobile number to continue."
-                  : "Join Apna Bharat Bazaar to track shipments and unlock member pricing."}
+                  : "Join Mehta Mart to track shipments and unlock member pricing."}
               </p>
             </div>
 
@@ -557,7 +557,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 {/* Switch to Register */}
                 <div className="pt-4 text-center">
                   <p className="text-xs text-slate-500">
-                    New to Apna Bharat Bazaar?{" "}
+                    New to Mehta Mart?{" "}
                     <button
                       type="button"
                       onClick={() => {
@@ -765,7 +765,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           {/* Copyright & Links */}
           <div className="flex items-center gap-3 text-xs text-slate-500">
-            <span>Copyright © 2026 Apna Bharat Bazaar</span>
+            <span>Copyright © 2026 Mehta Mart</span>
             <span>|</span>
             <span className="hover:text-slate-800 transition-colors cursor-pointer">Privacy Policy</span>
             <span>|</span>

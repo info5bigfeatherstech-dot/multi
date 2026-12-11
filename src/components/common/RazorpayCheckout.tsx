@@ -34,7 +34,7 @@ export async function openRazorpayCheckout(options: RazorpayPaymentOptions): Pro
     key: options.key,
     amount: options.amount,
     currency: options.currency || 'INR',
-    name: options.name || 'Apna Bharat Bazaar Dropship',
+    name: options.name || 'Mehta Mart Dropship',
     description: options.description || 'Prepaid Order Payment',
     order_id: options.order_id,
     prefill: options.prefill || {},

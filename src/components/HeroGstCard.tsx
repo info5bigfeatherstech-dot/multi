@@ -140,7 +140,7 @@ export const HeroGstCard: React.FC = () => {
                       Zero Hidden Taxes at Checkout
                     </h4>
                     <p className="text-slate-600 text-xs mt-0.5 leading-relaxed">
-                      All product prices displayed on Apna Bharat Bazaar are 100% inclusive of all applicable GST (CGST + SGST or IGST). What you see is what you pay!
+                      All product prices displayed on Mehta Mart are 100% inclusive of all applicable GST (CGST + SGST or IGST). What you see is what you pay!
                     </p>
                   </div>
                 </div>

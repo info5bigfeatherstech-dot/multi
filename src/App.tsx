@@ -68,10 +68,7 @@ export const App: React.FC = () => {
       return 'become-dropshipper';
     }
     if (path.startsWith('/dropshipper')) {
-      if (typeof window !== 'undefined') {
-        window.location.href = 'http://localhost:5174';
-      }
-      return 'home';
+      return 'become-dropshipper';
     }
     if (path.startsWith('/customize-gift') || path.startsWith('/custom-gift') || path.startsWith('/customize') || hash === '#customize-gift' || hash === '#custom-gift') {
       return 'customize-gift';
@@ -227,7 +224,9 @@ export const App: React.FC = () => {
         return;
       }
       if (path.startsWith('/dropshipper')) {
-        window.location.href = 'http://localhost:5174';
+        setCurrentView('become-dropshipper');
+        setSelectedProduct(null);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
       if (path === '/admin' || path.startsWith('/admin')) {

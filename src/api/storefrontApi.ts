@@ -79,7 +79,7 @@ export const storefrontAuthApi = {
   },
   getProfile: async () => {
     try {
-      const res = await apiClient.get("/auth/profile");
+      const res = await apiClient.get("/auth/me");
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
@@ -534,8 +534,21 @@ export const storefrontCartApi = {
   },
 };
 
+let wishlistForbidden = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("abb_auth_change", () => {
+    wishlistForbidden = false;
+  });
+}
+
 export const storefrontWishlistApi = {
   getWishlist: async () => {
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("user_access_token");
+      if (!token || wishlistForbidden) {
+        return [];
+      }
+    }
     try {
       const res = await apiClient.get("/wishlist");
       const d = res.data;
@@ -544,7 +557,15 @@ export const storefrontWishlistApi = {
       if (Array.isArray(d?.wishlist?.products)) return d.wishlist.products;
       if (Array.isArray(d?.products)) return d.products;
       return [];
-    } catch (err) {
+    } catch (err: any) {
+      const status = err?.response?.status;
+      if (status === 403) {
+        wishlistForbidden = true;
+        return [];
+      }
+      if (status === 401) {
+        return [];
+      }
       throw new Error(normalizeApiError(err));
     }
   },
@@ -910,7 +931,7 @@ export const storefrontCheckoutApi = {
       key: razorpayKey,
       amount: amountInPaise,
       currency: orderCurrency,
-      name: "Apna Bharat Bazaar",
+      name: "Mehta Mart",
       description: `Payment for Order #${orderId}`,
       order_id: rzpOrderId,
       prefill: {

@@ -1500,7 +1500,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   : "Manage your orders, saved addresses and preferences"}
               </p>
               <p className="text-[11px] text-slate-500 font-medium mt-1">
-                Member of Apna Bharat Bazaar
+                Member of Mehta Mart
               </p>
             </div>
           </div>

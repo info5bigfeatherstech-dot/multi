@@ -134,7 +134,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
           <div className="w-16 h-16 rounded-2xl bg-white shadow-lg p-2 border border-slate-200/90 ring-4 ring-amber-500/10 flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
             <img
               src="/images/logo.jpeg"
-              alt="Apna Bharat Bazaar"
+              alt="Mehta Mart"
               className="w-full h-full object-cover rounded-xl"
             />
           </div>
@@ -147,7 +147,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
 
         <div className="text-center">
           <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center justify-center gap-2">
-            Apna Bharat Bazaar
+            Mehta Mart
           </h1>
           <div className="flex items-center justify-center gap-2 mt-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#A44101] bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200/80">
@@ -312,7 +312,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
       <div className="relative z-10 mt-6 flex flex-col sm:flex-row items-center gap-2 sm:gap-4 text-[11px] text-slate-500 font-medium">
         <div className="flex items-center gap-1.5">
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Apna Bharat Bazaar Enterprise v2.4</span>
+          <span>Mehta Mart Enterprise v2.4</span>
         </div>
         <span className="hidden sm:inline text-slate-300">•</span>
         <span>Access & Refresh Token Protection</span>

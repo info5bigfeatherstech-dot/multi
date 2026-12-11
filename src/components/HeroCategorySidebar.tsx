@@ -11,7 +11,12 @@ import {
   ChevronRight,
   Home,
   Palette,
-  Package
+  Package,
+  Baby,
+  Droplets,
+  Shirt,
+  Wrench,
+  Car
 } from 'lucide-react';
 import { CATEGORY_SUBCATEGORIES } from '../data/storeData';
 import { storefrontProductsApi } from '../api';
@@ -29,12 +34,17 @@ export interface CategorySidebarItem {
 
 export const getCategoryIcon = (name = '', slug = ''): React.ComponentType<{ className?: string }> => {
   const s = `${name} ${slug}`.toLowerCase();
+  if (s.includes('car') || s.includes('auto') || s.includes('vehicle')) return Car;
   if (s.includes('electronic') || s.includes('gadget') || s.includes('smart') || s.includes('phone') || s.includes('mobile')) return Smartphone;
+  if (s.includes('kid') || s.includes('baby') || s.includes('toy') || s.includes('child')) return Baby;
+  if (s.includes('clean') || s.includes('housekeep') || s.includes('mop') || s.includes('laundry')) return Droplets;
+  if (s.includes('fashion') || s.includes('cloth') || s.includes('apparel') || s.includes('wear')) return Shirt;
+  if (s.includes('improvement') || s.includes('hardware') || s.includes('tool') || s.includes('repair')) return Wrench;
   if (s.includes('gift') || s.includes('lifestyle')) return Gift;
+  if (s.includes('home & kitchen') || s.includes('home and kitchen') || s.includes('kitchen') || s.includes('dining') || s.includes('cook')) return ChefHat;
   if (s.includes('home & living') || s.includes('home and living') || s.includes('living')) return Home;
   if (s.includes('home decor') || s.includes('decor')) return Palette;
   if (s.includes('jewel') || s.includes('access') || s.includes('necklace') || s.includes('earring') || s.includes('ring')) return Sparkles;
-  if (s.includes('kitchen') || s.includes('dining') || s.includes('cook')) return ChefHat;
   if (s.includes('station') || s.includes('office') || s.includes('school') || s.includes('book')) return BookOpen;
   if (s.includes('travel') || s.includes('tour') || s.includes('outdoor')) return Plane;
   if (s.includes('sport') || s.includes('fit') || s.includes('gym')) return Dumbbell;

@@ -259,7 +259,7 @@ const mapBackendSearchProduct = (p: any): ProductItem => {
   return {
     id: p.slug || p._id || p.id,
     slug: p.slug,
-    title: p.title || p.name || 'Apna Bharat Bazaar Product',
+    title: p.title || p.name || 'Mehta Mart Product',
     category: catName || 'General',
     currentPrice,
     originalPrice,
@@ -908,7 +908,7 @@ export const Header: React.FC<HeaderProps> = ({
       >
         <div className="w-full max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8">
           {/* Main Header Row */}
-          <div className="flex items-center justify-between h-16 sm:h-24 md:h-32 lg:h-36 gap-2 sm:gap-4 md:gap-8 py-1 sm:py-2">
+          <div className="flex items-center justify-between h-20 sm:h-28 md:h-32 lg:h-36 gap-2 sm:gap-4 md:gap-8 py-2">
 
             {/* Logo */}
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
@@ -934,16 +934,16 @@ export const Header: React.FC<HeaderProps> = ({
                   }
                 }}
                 className="flex items-center gap-2 group cursor-pointer focus:outline-none"
-                aria-label="Apna Bharat Bazaar Home"
+                aria-label="Mehta Mart Home"
               >
                 <img
-                  src="/images/logo.jpeg"
-                  alt="Apna Bharat Bazaar"
-                  className="w-12 h-12 sm:w-20 sm:h-20 md:w-28 md:h-28 lg:w-32 lg:h-32 rounded-full object-cover shadow-sm sm:shadow-md ring-2 sm:ring-3 ring-[#A44101] group-hover:scale-105 transition-transform duration-200 bg-white shrink-0"
+                  src="/images/logo.jpeg?v=2"
+                  alt="Mehta Mart"
+                  className="w-16 h-16 sm:w-24 sm:h-24 md:w-28 md:h-28 lg:w-32 lg:h-32 rounded-full object-cover shadow-sm sm:shadow-md ring-2 sm:ring-3 ring-[#A44101] group-hover:scale-105 transition-transform duration-200 bg-white shrink-0"
                 />
                 <div className="flex flex-col md:hidden leading-tight">
                   <span className="font-black text-xs sm:text-sm text-navy tracking-tight whitespace-nowrap">
-                    Apna Bharat <span className="text-[#A44101]">Bazaar</span>
+                    Mehta <span className="text-[#A44101]">Mart</span>
                   </span>
                   <span className="text-[8px] sm:text-[9px] text-[#A44101] font-bold uppercase tracking-wider">
                     Think Shopping, Think Us
@@ -1446,12 +1446,12 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="p-4 border-b border-navy-light/40 flex items-center justify-between bg-navy text-white">
                 <div className="flex items-center gap-3">
                   <img
-                    src="/images/logo.jpeg"
-                    alt="Apna Bharat Bazaar"
-                    className="w-12 h-12 rounded-full object-cover ring-2 ring-[#A44101] bg-white shadow-xs"
+                    src="/images/logo.jpeg?v=2"
+                    alt="Mehta Mart"
+                    className="w-16 h-16 rounded-full object-cover ring-2 ring-[#A44101] bg-white shadow-xs shrink-0"
                   />
                   <div className="flex flex-col leading-tight">
-                    <span className="font-black text-base text-white">Apna Bharat <span className="text-[#A44101]">Bazaar</span></span>
+                    <span className="font-black text-base text-white">Mehta <span className="text-[#A44101]">Mart</span></span>
                     <span className="text-[9px] uppercase font-bold text-[#A44101]">Think Shopping, Think Us</span>
                   </div>
                 </div>

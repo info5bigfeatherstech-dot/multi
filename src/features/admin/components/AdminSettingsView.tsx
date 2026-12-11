@@ -87,7 +87,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
     }
     const currentUser = mockAdminStore.getCurrentUser();
     return {
-      storeName: 'Apna Bharat Bazaar',
+      storeName: 'Mehta Mart',
       storeNumber: '9370686008',
       storeId: '5566117',
       displayNumber: '9320017017',
@@ -496,7 +496,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
       showRtoAddress: true,
       showGstin: true,
       gstin: '07AAECR1234F1Z5',
-      sellerName: 'Apna Bharat Bazaar',
+      sellerName: 'Mehta Mart',
     },
     products: {
       showItem: true,
@@ -4055,7 +4055,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                 <HelpCircle className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-sm text-navy">Apna Bharat Bazaar Support Desk</h3>
+                <h3 className="font-bold text-sm text-navy">Mehta Mart Support Desk</h3>
                 <p className="text-xs text-slate-500">Live 9:00 AM – 7:00 PM IST (Mon–Sat)</p>
               </div>
             </div>

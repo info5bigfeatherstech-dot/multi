@@ -974,7 +974,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         recipientName: giftRecipient.trim() || 'Gift Recipient',
         recipientPhone: selectedAddr?.phone || '9876543210',
         deliveryAddress: selectedAddr?.address || 'Pan-India',
-        giftMessage: giftMessage.trim() || 'Best wishes from Apna Bharat Bazaar!',
+        giftMessage: giftMessage.trim() || 'Best wishes from Mehta Mart!',
         occasion: giftOccasion,
         includeCard: true,
         packagingTheme: 'Classic Saffron Gold'
@@ -1187,7 +1187,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
               <div className="text-center">
                 <h1 className="text-base sm:text-lg font-black text-navy tracking-tight">
-                  Apna Bharat Bazaar
+                  Mehta Mart
                 </h1>
                 <p className="text-[11px] font-semibold text-slate-500">
                   {cartItems.reduce((acc, i) => acc + i.qty, 0)} {cartItems.reduce((acc, i) => acc + i.qty, 0) === 1 ? 'item' : 'items'} • ₹{displayTotalPayable}

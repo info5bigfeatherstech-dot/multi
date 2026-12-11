@@ -221,7 +221,7 @@ export const BulkOrdersPage: React.FC<BulkOrdersPageProps> = ({ onBackToHome, on
 
   const handleCopyInquiryDetails = () => {
     if (!submittedInquiry) return;
-    const text = `Apna Bharat Bazaar Wholesale Inquiry #${submittedInquiry.inquiryId}
+    const text = `Mehta Mart Wholesale Inquiry #${submittedInquiry.inquiryId}
 Full Name: ${submittedInquiry.fullName}
 Business / Shop Name: ${submittedInquiry.businessName || 'N/A'}
 Mobile / WhatsApp: ${submittedInquiry.phone}
@@ -240,9 +240,9 @@ ${submittedInquiry.notes ? `Requirements: ${submittedInquiry.notes}` : ''}`;
   const getWhatsAppMessageUrl = (inquiry?: SubmittedInquiry) => {
     let msg = '';
     if (inquiry) {
-      msg = `Hello Apna Bharat Bazaar Team, I have submitted a Bulk Wholesale Inquiry (ID: ${inquiry.inquiryId}).\n\nName: ${inquiry.fullName}\nShop/Business: ${inquiry.businessName || 'Individual / Reseller'}\nLocation: ${inquiry.cityState}\nEstimated Order: ${inquiry.estimatedOrderValue}\nCategory: ${inquiry.categoryInterest}\n\nPlease share your wholesale catalog and product pricing. Thank you!`;
+      msg = `Hello Mehta Mart Team, I have submitted a Bulk Wholesale Inquiry (ID: ${inquiry.inquiryId}).\n\nName: ${inquiry.fullName}\nShop/Business: ${inquiry.businessName || 'Individual / Reseller'}\nLocation: ${inquiry.cityState}\nEstimated Order: ${inquiry.estimatedOrderValue}\nCategory: ${inquiry.categoryInterest}\n\nPlease share your wholesale catalog and product pricing. Thank you!`;
     } else {
-      msg = `Hello Apna Bharat Bazaar Team, I am interested in placing a bulk wholesale order (Min. ₹3,000). Please share your product catalog and wholesale discount price list.`;
+      msg = `Hello Mehta Mart Team, I am interested in placing a bulk wholesale order (Min. ₹3,000). Please share your product catalog and wholesale discount price list.`;
     }
     return `https://wa.me/91${WHOLESALE_PHONE}?text=${encodeURIComponent(msg)}`;
   };
@@ -297,7 +297,7 @@ ${submittedInquiry.notes ? `Requirements: ${submittedInquiry.notes}` : ''}`;
 
             {/* Intro text exactly per user prompt */}
             <p className="mt-4 text-sm sm:text-sm text-slate-200 leading-relaxed font-normal">
-              Looking to purchase products in bulk for your shop, business, or resale? Apna Bharat Bazaar offers a wide range of products at competitive wholesale prices.
+              Looking to purchase products in bulk for your shop, business, or resale? Mehta Mart offers a wide range of products at competitive wholesale prices.
             </p>
             <p className="mt-2 text-xs sm:text-sm text-slate-300 leading-relaxed font-normal">
               Submit your bulk inquiry, and our team will contact you to discuss product availability, wholesale pricing, and order details.
@@ -779,7 +779,7 @@ ${submittedInquiry.notes ? `Requirements: ${submittedInquiry.notes}` : ''}`;
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-navy">
-                    Why Buy Wholesale with Apna Bharat Bazaar?
+                    Why Buy Wholesale with Mehta Mart?
                   </h3>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                     We bridge the gap between Indian manufacturing hubs and retailers, giving you access to rock-bottom wholesale prices with low investment.
@@ -869,7 +869,7 @@ ${submittedInquiry.notes ? `Requirements: ${submittedInquiry.notes}` : ''}`;
 
               <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
                 <a
-                  href={`https://wa.me/91${WHOLESALE_PHONE}?text=${encodeURIComponent('Hi Apna Bharat Bazaar, I would like to inquire about wholesale bulk orders.')}`}
+                  href={`https://wa.me/91${WHOLESALE_PHONE}?text=${encodeURIComponent('Hi Mehta Mart, I would like to inquire about wholesale bulk orders.')}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"

@@ -315,7 +315,7 @@ export const CustomizeGiftPage: React.FC<CustomizeGiftPageProps> = ({ onBackToHo
 
   const handleCopyDetails = () => {
     if (!submittedData) return;
-    const text = `Apna Bharat Bazaar Custom Gifting Enquiry #${submittedData.id}
+    const text = `Mehta Mart Custom Gifting Enquiry #${submittedData.id}
 Client Name: ${submittedData.name}
 Organization: ${submittedData.organizationName || 'N/A'}
 Phone: ${submittedData.phone}

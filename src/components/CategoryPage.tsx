@@ -461,7 +461,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
 
             return {
               id: p._id || p.id,
-              title: p.title || p.name || 'Apna Bharat Bazaar Product',
+              title: p.title || p.name || 'Mehta Mart Product',
               category: catName || 'General',
               currentPrice,
               originalPrice,

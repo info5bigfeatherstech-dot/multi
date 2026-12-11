@@ -239,7 +239,7 @@ export const AdminAbandonedCartsView: React.FC = () => {
                 filteredCarts.map((cart) => {
                   const cleanPhone = cart.customerPhone.replace(/[^0-9]/g, '');
                   const whatsappUrl = cleanPhone 
-                    ? `https://wa.me/${cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone}?text=${encodeURIComponent(`Hi ${cart.customerName}, you left items worth ₹${cart.cartValue} in your Apna Bharat Bazaar cart! Complete your order today and get express priority dispatch.`)}`
+                    ? `https://wa.me/${cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone}?text=${encodeURIComponent(`Hi ${cart.customerName}, you left items worth ₹${cart.cartValue} in your Mehta Mart cart! Complete your order today and get express priority dispatch.`)}`
                     : null;
 
                   return (

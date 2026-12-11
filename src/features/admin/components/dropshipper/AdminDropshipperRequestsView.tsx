@@ -22,12 +22,25 @@ import { StatusBadge } from '../../../../components/common/StatusBadge';
 import { AdminDropshipperRequest } from '../../../../api';
 import toast from 'react-hot-toast';
 
+const LOCAL_DROPSHIPPER_REQUESTS_KEY = 'abb_local_dropshipper_requests_v1';
+
+const loadLocalRequests = (): AdminDropshipperRequest[] => {
+  try {
+    const raw = localStorage.getItem(LOCAL_DROPSHIPPER_REQUESTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 export const AdminDropshipperRequestsView: React.FC = () => {
   const dispatch = useAppDispatch();
   const { requests, requestsLoading, selectedRequest, actionLoading } = useAppSelector(
     (state) => state.adminDropshipper
   );
 
+  const [localRequests, setLocalRequests] = useState<AdminDropshipperRequest[]>(loadLocalRequests);
   const [adminStatusFilter, setAdminStatusFilter] = useState('pending');
   const [kindFilter, setKindFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -63,9 +76,26 @@ export const AdminDropshipperRequestsView: React.FC = () => {
     setIsDetailModalOpen(true);
   };
 
+  const updateLocalStatus = (id: string, status: 'approved' | 'rejected', note?: string) => {
+    const next = localRequests.map((item) =>
+      (item._id === id || item.id === id)
+        ? { ...item, adminStatus: status, adminNote: note || item.adminNote }
+        : item
+    );
+    setLocalRequests(next);
+    try {
+      localStorage.setItem(LOCAL_DROPSHIPPER_REQUESTS_KEY, JSON.stringify(next));
+    } catch {}
+  };
+
   const handleApprove = async (req: AdminDropshipperRequest) => {
     const id = req._id || req.id;
     if (!id) return;
+    if (String(id).startsWith('LOCAL-DS-')) {
+      updateLocalStatus(id, 'approved', 'KYC verified');
+      toast.success(`Application approved for ${req.fullName}!`);
+      return;
+    }
     try {
       await dispatch(approveAdminDropshipperRequest({ id, note: 'KYC verified' })).unwrap();
       toast.success(`Application approved for ${req.fullName}! Activation email sent.`);
@@ -84,6 +114,15 @@ export const AdminDropshipperRequestsView: React.FC = () => {
       return;
     }
 
+    if (String(id).startsWith('LOCAL-DS-')) {
+      updateLocalStatus(id, 'rejected', rejectNote.trim());
+      toast.success('KYC application marked as rejected');
+      setIsRejectModalOpen(false);
+      setIsDetailModalOpen(false);
+      setRejectNote('');
+      return;
+    }
+
     try {
       await dispatch(rejectAdminDropshipperRequest({ id, note: rejectNote.trim() })).unwrap();
       toast.success('KYC application marked as rejected');
@@ -95,6 +134,20 @@ export const AdminDropshipperRequestsView: React.FC = () => {
       toast.error(err || 'Rejection failed');
     }
   };
+
+  const mergedRequests = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filteredLocal = localRequests.filter((item) => {
+      if (adminStatusFilter !== 'all' && item.adminStatus !== adminStatusFilter) return false;
+      if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
+      if (q) {
+        const hay = `${item.fullName} ${item.email} ${item.phone} ${item.businessName || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return [...filteredLocal, ...requests];
+  }, [localRequests, requests, adminStatusFilter, kindFilter, searchQuery]);
 
   return (
     <div className="space-y-6">
@@ -156,7 +209,7 @@ export const AdminDropshipperRequestsView: React.FC = () => {
             <Loader2 className="w-6 h-6 animate-spin text-[#A44101]" />
             <span className="text-xs font-bold">Loading KYC requests...</span>
           </div>
-        ) : requests.length === 0 ? (
+        ) : mergedRequests.length === 0 ? (
           <div className="text-center py-16 space-y-2">
             <FileText className="w-10 h-10 text-slate-300 mx-auto" />
             <h3 className="text-sm font-black text-navy capitalize">No KYC requests found</h3>
@@ -177,7 +230,7 @@ export const AdminDropshipperRequestsView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {requests.map((req) => (
+                {mergedRequests.map((req) => (
                   <tr key={req._id || req.id} className="hover:bg-slate-50/70 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-navy">{req.fullName}</div>

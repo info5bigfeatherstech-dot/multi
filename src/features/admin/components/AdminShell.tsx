@@ -412,12 +412,12 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           <div className="flex items-center gap-2.5">
             <img
               src="/images/logo.jpeg"
-              alt="Apna Bharat Bazaar"
+              alt="Mehta Mart"
               className="w-9 h-9 rounded-xl object-cover ring-2 ring-[#A44101]/20 shadow-2xs"
             />
             <div className="hidden sm:block">
               <span className="font-black text-sm text-navy tracking-tight block leading-tight">
-                Apna Bharat Bazaar
+                Mehta Mart
               </span>
               <span className="text-[10px] font-bold text-[#A44101] uppercase tracking-wider block">
                 Admin Control Center

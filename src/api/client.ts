@@ -52,8 +52,25 @@ export const getUserAccessToken = (): string | null =>
 export const getUserRefreshToken = (): string | null =>
   typeof window !== "undefined" ? localStorage.getItem("user_refresh_token") : null;
 
+const forbiddenGetUrls = new Set<string>();
+if (typeof window !== "undefined") {
+  window.addEventListener("abb_auth_change", () => {
+    forbiddenGetUrls.clear();
+  });
+}
+
+const getForbiddenKey = (config?: InternalAxiosRequestConfig): string => {
+  const url = config?.url || "";
+  const storefront =
+    (config?.headers as any)?.["x-storefront"] ||
+    (typeof (config?.headers as any)?.get === "function" ? (config?.headers as any).get("x-storefront") : "") ||
+    "default";
+  return `${storefront}:${url}`;
+};
+
 export const setUserTokens = (accessToken: string, refreshToken?: string | null): void => {
   if (typeof window === "undefined") return;
+  forbiddenGetUrls.clear();
   if (accessToken) {
     localStorage.setItem("user_access_token", accessToken);
   }
@@ -64,6 +81,7 @@ export const setUserTokens = (accessToken: string, refreshToken?: string | null)
 
 export const clearUserTokens = (): void => {
   if (typeof window === "undefined") return;
+  forbiddenGetUrls.clear();
   localStorage.removeItem("user_access_token");
   localStorage.removeItem("user_refresh_token");
 };
@@ -418,6 +436,18 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
 
+    if ((config.method || "get").toLowerCase() === "get") {
+      const fKey = getForbiddenKey(config);
+      if (forbiddenGetUrls.has(fKey)) {
+        return Promise.reject({
+          isAxiosError: true,
+          config,
+          response: { status: 403, data: { message: "Access denied (cached 403)" } },
+          message: "Access denied (cached 403)",
+        });
+      }
+    }
+
     return config;
   },
   (error) => Promise.reject(error)
@@ -516,6 +546,11 @@ apiClient.interceptors.response.use(
         clearUserTokens();
         window.dispatchEvent(new Event("abb_auth_change"));
       }
+    }
+
+    // Cache 403 on GET requests so they are not repeatedly fired until auth changes
+    if (status === 403 && (originalConfig?.method || "get").toLowerCase() === "get") {
+      forbiddenGetUrls.add(getForbiddenKey(originalConfig));
     }
 
     // Handle Customer 403 Phone Required Gate

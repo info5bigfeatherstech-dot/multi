@@ -193,7 +193,7 @@ export const authApi = {
   // 6. Get current profile
   getMe: async () => {
     try {
-      const res = await apiClient.get("/auth/profile");
+      const res = await apiClient.get("/auth/me");
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));

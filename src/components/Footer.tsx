@@ -95,15 +95,14 @@ export const Footer: React.FC<FooterProps> = ({
           <div className="lg:col-span-5 space-y-4">
             <a href="/" className="inline-flex items-center group">
               <img
-                src="/images/logo.jpeg"
-                alt="Apna Bharat Bazaar"
+                src="/images/logo.jpeg?v=2"
+                alt="Mehta Mart"
                 className="w-20 h-20 sm:w-28 sm:h-28 md:w-36 md:h-36 rounded-full object-cover ring-2 sm:ring-3 ring-[#A44101] bg-white shadow-lg group-hover:scale-105 transition-transform duration-200"
               />
             </a>
 
-
-            <p className="text-xs sm:text-[13px] text-slate-400 leading-relaxed capitalize max-w-sm">
-              India's trusted online shopping bazaar offering lowest discounted rates on kitchenware, smart gadgets, baby essentials, housekeeping tools, and lifestyle goods.
+            <p className="text-xs sm:text-[13px] text-slate-400 leading-relaxed max-w-sm">
+              Mehta Mart — Think Shopping, Think Us. Your trusted destination for unbeatable everyday savings on kitchenware, smart gadgets, baby essentials, housekeeping tools, and lifestyle goods.
             </p>
 
             <div className="space-y-2.5 pt-2 text-xs sm:text-[13px]">
@@ -298,7 +297,7 @@ export const Footer: React.FC<FooterProps> = ({
         {/* Bottom Bar: Copyright */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <div className="flex flex-wrap items-center gap-1.5 text-center sm:text-left">
-            <span>© 2026 Apna Bharat Bazaar. Think Shopping, Think Us. Built with</span>
+            <span>© 2026 Mehta Mart. Think Shopping, Think Us. Built with</span>
             <Heart className="w-3.5 h-3.5 text-[#A44101] inline fill-current" />
             <span>for Indian Shoppers.</span>
           </div>

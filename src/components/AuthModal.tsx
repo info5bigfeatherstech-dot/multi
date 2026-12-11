@@ -327,7 +327,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="relative z-10">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] font-bold text-amber-300 tracking-wider uppercase mb-4 shadow-xs">
               <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              Apna Bharat Bazaar
+              Mehta Mart
             </div>
             <h2 className="text-2xl font-black tracking-tight text-white leading-tight">
               Direct from India's Factories to Your Doorstep.
@@ -395,7 +395,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="mb-4">
             <div className="md:hidden flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-[#A44101] text-[11px] font-bold tracking-wide uppercase w-fit mb-3">
               <Sparkles className="w-3.5 h-3.5 text-[#A44101]" />
-              Apna Bharat Bazaar
+              Mehta Mart
             </div>
 
             {/* Context Message Banner (e.g. wishlist, checkout, account prompt) */}

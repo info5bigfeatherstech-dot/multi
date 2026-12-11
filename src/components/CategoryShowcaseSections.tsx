@@ -8,14 +8,17 @@ import {
   Zap, 
   Smartphone, 
   Gift, 
-  Home, 
-  Palette, 
   Sparkles, 
   ChefHat, 
   BookOpen, 
   Plane, 
   Dumbbell, 
   Package,
+  Baby,
+  Droplets,
+  Shirt,
+  Wrench,
+  Car,
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
@@ -35,83 +38,97 @@ export interface CategorySectionDefinition {
   keywords: string[];
 }
 
-export const CANONICAL_11_CATEGORIES: CategorySectionDefinition[] = [
+export const CANONICAL_13_CATEGORIES: CategorySectionDefinition[] = [
   {
-    id: 'electronics-and-gadgets',
-    name: 'Electronics & Gadgets',
-    defaultImage: 'https://res.cloudinary.com/wo5f58fu/image/upload/v1790061569/categories/cards/electronics-and-gadgets-card-6ab20435a4ded8a3ec745887-1790061565303.webp',
-    slugs: ['electronics-and-gadgets', 'smart-life-gadgets'],
-    keywords: ['speaker', 'bluetooth', 'cable', 'charger', 'usb', 'smart', 'watch', 'earphone', 'headphone', 'audio', 'torch', 'light', 'led'],
+    id: 'home-and-kitchen',
+    name: 'Home & Kitchen',
+    defaultImage: '',
+    slugs: ['home-and-kitchen', 'home-kitchen'],
+    keywords: [],
   },
   {
-    id: 'gifts-and-lifestyle',
-    name: 'Gifts & Lifestyle',
-    defaultImage: 'https://pub-b2f1be61e9c24db698b3c80da875965b.r2.dev/products/2026/07/love-pearl-chain-necklace-v-2633-1-img-0-1784529134136.webp',
-    slugs: ['gifts-and-lifestyle', 'gifts'],
-    keywords: ['gift', 'lifestyle', 'props', 'wallet', 'keychain', 'party', 'birthday'],
+    id: 'smart-life-gadgets',
+    name: 'Smart Life Gadgets',
+    defaultImage: '',
+    slugs: ['smart-life-gadgets', 'smartlife-gadgets'],
+    keywords: [],
   },
   {
-    id: 'home-and-living',
-    name: 'Home & Living',
-    defaultImage: 'https://res.cloudinary.com/dejsxuhnk/image/upload/v1788873051/products/zip-color-naphthalene-balls-2929-1-i0-1788873050768.webp',
-    slugs: ['home-and-living', 'cleaning-and-housekeeping-supplies', 'home-improvement'],
-    keywords: ['cleaning', 'brush', 'mop', 'storage', 'bathroom', 'wardrobe', 'cloth', 'dust', 'rack', 'hanger', 'tape', 'glue'],
+    id: 'baby-items',
+    name: 'Baby Items',
+    defaultImage: '',
+    slugs: ['baby-items', 'kids-items', 'kids-item'],
+    keywords: [],
   },
   {
-    id: 'home-decor',
-    name: 'Home Decor',
-    defaultImage: 'https://res.cloudinary.com/dejsxuhnk/image/upload/v1788873051/products/zip-color-naphthalene-balls-2929-1-i0-1788873050768.webp',
-    slugs: ['home-decor'],
-    keywords: ['decor', 'light', 'lamp', 'motion', 'sensor', 'led', 'wall', 'frame', 'clock', 'showpiece', 'flower', 'vase'],
+    id: 'stationary',
+    name: 'Stationary',
+    defaultImage: '',
+    slugs: ['stationary', 'stationery'],
+    keywords: [],
   },
   {
-    id: 'jewellery-and-accessories',
-    name: 'Jewellery & Accessories',
-    defaultImage: 'https://res.cloudinary.com/dejsxuhnk/image/upload/v1788873024/products/zip-reusable-car-cleaning-gloves-2920-1-i0-1788873024777.webp',
-    slugs: ['jewellery-and-accessories', 'fashion-world'],
-    keywords: ['jewel', 'earring', 'ring', 'necklace', 'bracelet', 'bangle', 'hair', 'clip', 'fashion', 'accessory', 'silver'],
-  },
-  {
-    id: 'kitchen-and-dining',
-    name: 'Kitchen & Dining',
-    defaultImage: 'https://res.cloudinary.com/dejsxuhnk/image/upload/v1788873047/products/zip-toothbrush-protector-cap-cover-2928-1-i0-1788873047623.webp',
-    slugs: ['kitchen-and-dining', 'home-and-kitchen'],
-    keywords: ['kitchen', 'chopper', 'cutter', 'cooker', 'tiffin', 'lunch', 'box', 'bottle', 'flask', 'pan', 'knife', 'spoon', 'cup', 'mug', 'peeler', 'masher', 'whisk'],
-  },
-  {
-    id: 'stationery-office-and-school',
-    name: 'Stationery, Office & School',
-    defaultImage: 'https://res.cloudinary.com/dejsxuhnk/image/upload/v1788873009/products/zip-touch-soap-dispenser-for-kitchen-2915-1-i0-1788873009205.webp',
-    slugs: ['stationery-office-and-school', 'stationary'],
-    keywords: ['station', 'diary', 'notebook', 'pen', 'marker', 'pencil', 'pouch', 'desk', 'calculator', 'office', 'school'],
-  },
-  {
-    id: 'travel-and-outdoor',
-    name: 'Travel & Outdoor',
-    defaultImage: 'https://res.cloudinary.com/dejsxuhnk/image/upload/v1788873033/products/zip-toothbrush-case-pack-of-5-2923-1-i0-1788873033558.webp',
-    slugs: ['travel-and-outdoor', 'tours-and-travels', 'car-accessories'],
-    keywords: ['travel', 'tour', 'car', 'luggage', 'organizer', 'pouch', 'pillow', 'camping', 'cushion', 'trip'],
+    id: 'cleaning-and-housekeeping-supplies',
+    name: 'Cleaning & Housekeeping Supplies',
+    defaultImage: '',
+    slugs: ['cleaning-and-housekeeping-supplies', 'cleaning-housekeeping-supplies'],
+    keywords: [],
   },
   {
     id: 'sports-and-fitness',
     name: 'Sports & Fitness',
-    defaultImage: 'https://res.cloudinary.com/dejsxuhnk/image/upload/v1778499343/categories/sports-and-fitness-69b7990226573d44aced3a4a-1778499341777.webp',
-    slugs: ['sports-and-fitness'],
-    keywords: ['sport', 'fitness', 'gym', 'yoga', 'band', 'resistance', 'shaker', 'knee', 'wrist', 'exercise', 'workout'],
+    defaultImage: '',
+    slugs: ['sports-and-fitness', 'sports-fitness'],
+    keywords: [],
+  },
+  {
+    id: 'tours-and-travels',
+    name: 'Tours & Travels',
+    defaultImage: '',
+    slugs: ['tours-and-travels', 'tours-travels'],
+    keywords: [],
+  },
+  {
+    id: 'fashion-world',
+    name: 'Fashion World',
+    defaultImage: '',
+    slugs: ['fashion-world'],
+    keywords: [],
+  },
+  {
+    id: 'gifts',
+    name: 'Gifts',
+    defaultImage: '',
+    slugs: ['gifts', 'gift'],
+    keywords: [],
   },
   {
     id: 'beauty-and-personal-care',
     name: 'Beauty & Personal Care',
-    defaultImage: 'https://pub-b2f1be61e9c24db698b3c80da875965b.r2.dev/categories/2026/06/beauty-and-personal-care-6a196ffad1c7c35896eaca75-1780309850852.webp',
-    slugs: ['beauty-and-personal-care'],
-    keywords: ['beauty', 'personal', 'care', 'skin', 'trimmer', 'shaver', 'hair', 'face', 'massager', 'hygiene', 'makeup'],
+    defaultImage: '',
+    slugs: ['beauty-and-personal-care', 'beauty-personal-care'],
+    keywords: [],
+  },
+  {
+    id: 'home-improvement',
+    name: 'Home Improvement',
+    defaultImage: '',
+    slugs: ['home-improvement'],
+    keywords: [],
+  },
+  {
+    id: 'car-accessories',
+    name: 'Car Accessories',
+    defaultImage: '',
+    slugs: ['car-accessories'],
+    keywords: [],
   },
   {
     id: 'mix-items',
     name: 'Mix Items',
-    defaultImage: 'https://res.cloudinary.com/dejsxuhnk/image/upload/v1778502352/categories/mix-items-1778502351223.webp',
-    slugs: ['mix-items', 'baby-items'],
-    keywords: ['mix', 'combo', 'pack', 'set', 'baby', 'assorted', 'bundle', 'wholesale', 'clearance'],
+    defaultImage: '',
+    slugs: ['mix-items'],
+    keywords: [],
   },
 ];
 
@@ -307,21 +324,22 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
     };
   }, []);
 
-  // Organize products into the categories dynamically, ordered by admin panel sequence
+  // Organize products strictly into the 13 categories (matched by category slug/name only)
   const sectionsData = useMemo(() => {
-    const rawSections = CANONICAL_11_CATEGORIES.map((def) => {
-      // Find matching products
+    const normalize = (val: string) =>
+      val.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+    const rawSections = CANONICAL_13_CATEGORIES.map((def) => {
+      const normalizedTargets = new Set([
+        normalize(def.id),
+        normalize(def.name),
+        ...def.slugs.map(normalize),
+      ]);
+
       const matched = apiProducts.filter((p) => {
-        const catLower = (p.category || '').toLowerCase();
-        const titleLower = (p.title || '').toLowerCase();
-
-        // 1. Check slug matches
-        const matchesSlug = def.slugs.some((s) => catLower.includes(s.replace(/-/g, ' ')) || catLower === s);
-        if (matchesSlug) return true;
-
-        // 2. Check title keyword matches
-        const matchesKeyword = def.keywords.some((kw) => titleLower.includes(kw));
-        return matchesKeyword;
+        const catNorm = normalize(p.category || '');
+        if (!catNorm) return false;
+        return normalizedTargets.has(catNorm);
       });
 
       // Look up category info by def.id, all category slugs, and sanitized name variations
@@ -332,17 +350,15 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
         categoryInfoMap[def.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')] ||
         categoryInfoMap[def.name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-')];
 
-      // Use verified category card image from API; if none exists from backend, leave blank for text-only card
       const categoryCardImage = catInfo?.image || '';
       const categoryDescription = catInfo?.description || def.tagline || `Discover curated ${def.name} directly from verified manufacturers.`;
 
-      // Real dynamic max discount across products in this category
       const maxDiscount = matched.reduce((max, p) => Math.max(max, p.discountPercentage || 0), 0);
       const bannerDiscount = maxDiscount > 0 ? `UP TO ${maxDiscount}% OFF` : '';
 
       return {
         ...def,
-        order: categoryInfoMap[def.id]?.order,
+        order: catInfo?.order,
         tagline: categoryDescription,
         badge: `${matched.length} ${matched.length === 1 ? 'PRODUCT' : 'PRODUCTS'}`,
         bannerDiscount,
@@ -356,26 +372,30 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
 
   const getCategoryIcon = (id: string) => {
     switch (id) {
-      case 'electronics-and-gadgets':
-        return <Smartphone className="w-5 h-5 text-[#A44101]" />;
-      case 'gifts-and-lifestyle':
-        return <Gift className="w-5 h-5 text-[#A44101]" />;
-      case 'home-and-living':
-        return <Home className="w-5 h-5 text-[#A44101]" />;
-      case 'home-decor':
-        return <Palette className="w-5 h-5 text-[#A44101]" />;
-      case 'jewellery-and-accessories':
-        return <Sparkles className="w-5 h-5 text-[#A44101]" />;
-      case 'kitchen-and-dining':
+      case 'home-and-kitchen':
         return <ChefHat className="w-5 h-5 text-[#A44101]" />;
-      case 'stationery-office-and-school':
+      case 'smart-life-gadgets':
+        return <Smartphone className="w-5 h-5 text-[#A44101]" />;
+      case 'baby-items':
+        return <Baby className="w-5 h-5 text-[#A44101]" />;
+      case 'stationary':
         return <BookOpen className="w-5 h-5 text-[#A44101]" />;
-      case 'travel-and-outdoor':
-        return <Plane className="w-5 h-5 text-[#A44101]" />;
+      case 'cleaning-and-housekeeping-supplies':
+        return <Droplets className="w-5 h-5 text-[#A44101]" />;
       case 'sports-and-fitness':
         return <Dumbbell className="w-5 h-5 text-[#A44101]" />;
+      case 'tours-and-travels':
+        return <Plane className="w-5 h-5 text-[#A44101]" />;
+      case 'fashion-world':
+        return <Shirt className="w-5 h-5 text-[#A44101]" />;
+      case 'gifts':
+        return <Gift className="w-5 h-5 text-[#A44101]" />;
       case 'beauty-and-personal-care':
         return <Sparkles className="w-5 h-5 text-[#A44101]" />;
+      case 'home-improvement':
+        return <Wrench className="w-5 h-5 text-[#A44101]" />;
+      case 'car-accessories':
+        return <Car className="w-5 h-5 text-[#A44101]" />;
       case 'mix-items':
         return <Package className="w-5 h-5 text-[#A44101]" />;
       default:
@@ -644,7 +664,7 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
             <div
               ref={scrollRef}
               onScroll={checkScroll}
-              className="w-full flex overflow-x-auto scroll-smooth gap-3 sm:gap-4 py-1 px-1 scrollbar-none"
+              className="w-full flex overflow-x-auto scroll-smooth snap-x snap-mandatory gap-3 sm:gap-4 py-1 scrollbar-none"
               style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
             >
               {section.products.map((product: ProductItem) => {
@@ -655,7 +675,7 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
                   <article
                     key={product.id}
                     onClick={() => onProductClick?.(product)}
-                    className="w-[160px] sm:w-[220px] lg:w-[calc((100%-3*12px)/4)] xl:w-[calc((100%-4*14px)/5)] min-w-[155px] sm:min-w-[190px] xl:min-w-[205px] shrink-0 bg-white rounded-theme border border-slate-200 shadow-soft hover:shadow-soft-hover hover:border-[#A44101]/40 transition-all duration-200 flex flex-col justify-between overflow-hidden group cursor-pointer"
+                    className="snap-start w-[160px] sm:w-[220px] lg:w-[calc((100%-48px)/4)] xl:w-[calc((100%-64px)/5)] min-w-[155px] sm:min-w-[190px] lg:min-w-0 shrink-0 bg-white rounded-theme border border-slate-200 shadow-soft hover:shadow-soft-hover hover:border-[#A44101]/40 transition-all duration-200 flex flex-col justify-between overflow-hidden group cursor-pointer"
                   >
                     {/* Product Visual */}
                     <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">

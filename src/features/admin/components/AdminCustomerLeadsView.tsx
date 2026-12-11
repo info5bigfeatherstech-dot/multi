@@ -225,7 +225,7 @@ export const AdminCustomerLeadsView: React.FC = () => {
                 filteredLeads.map((lead) => {
                   const cleanPhone = lead.phone.replace(/[^0-9]/g, '');
                   const whatsappUrl = cleanPhone 
-                    ? `https://wa.me/${cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone}?text=${encodeURIComponent(`Hi ${lead.name}, thank you for visiting Apna Bharat Bazaar! Can we help you find anything today?`)}`
+                    ? `https://wa.me/${cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone}?text=${encodeURIComponent(`Hi ${lead.name}, thank you for visiting Mehta Mart! Can we help you find anything today?`)}`
                     : null;
 
                   return (
@@ -339,7 +339,7 @@ export const AdminCustomerLeadsView: React.FC = () => {
 
                           {lead.email && (
                             <a
-                              href={`mailto:${lead.email}?subject=${encodeURIComponent('A special welcome from Apna Bharat Bazaar!')}`}
+                              href={`mailto:${lead.email}?subject=${encodeURIComponent('A special welcome from Mehta Mart!')}`}
                               className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
                               title="Send Email"
                             >

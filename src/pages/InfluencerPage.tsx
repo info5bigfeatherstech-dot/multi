@@ -120,7 +120,7 @@ export const InfluencerPage: React.FC<InfluencerPageProps> = ({ onBackToStore })
               <span>Creator Partnership Program</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-              Collaborate With Apna Bharat Bazaar
+              Collaborate With Mehta Mart
             </h1>
             <p className="text-xs sm:text-sm text-slate-200 leading-relaxed max-w-xl">
               Are you an Instagram creator, YouTuber, or digital influencer? Partner with India's fastest-growing online shopping bazaar for exclusive product samples, high affiliate commissions, and brand sponsorships.
@@ -293,7 +293,7 @@ export const InfluencerPage: React.FC<InfluencerPageProps> = ({ onBackToStore })
                   name="message"
                   value={formData.message}
                   onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                  placeholder="Tell us about your audience demographics, past brand campaigns, and the collaboration ideas you'd love to execute with Apna Bharat Bazaar..."
+                  placeholder="Tell us about your audience demographics, past brand campaigns, and the collaboration ideas you'd love to execute with Mehta Mart..."
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-[#A44101] focus:ring-2 focus:ring-[#A44101]/20 focus:outline-none transition-all"
                 />
                 {errors.message && (

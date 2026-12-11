@@ -324,7 +324,7 @@ export const AdminGiftEnquiriesView: React.FC<AdminGiftEnquiriesViewProps> = ({ 
                           <span className="font-mono text-xs">{item.phone}</span>
                           <a
                             href={`https://wa.me/91${item.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
-                              `Hello ${item.name}, thank you for your inquiry on Apna Bharat Bazaar.`
+                              `Hello ${item.name}, thank you for your inquiry on Mehta Mart.`
                             )}`}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -500,7 +500,7 @@ export const AdminGiftEnquiriesView: React.FC<AdminGiftEnquiriesViewProps> = ({ 
                       <div className="flex items-center gap-2">
                         <a
                           href={`https://wa.me/91${enquiryDetail.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
-                            `Hello ${enquiryDetail.name}, following up regarding your ${isBulk ? 'bulk inquiry' : 'custom gifting request'} on Apna Bharat Bazaar.`
+                            `Hello ${enquiryDetail.name}, following up regarding your ${isBulk ? 'bulk inquiry' : 'custom gifting request'} on Mehta Mart.`
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"
