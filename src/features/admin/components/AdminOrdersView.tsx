@@ -11,8 +11,19 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { mockAdminStore, OrderStatus, AdminOrder } from '../mockAdminStore';
-import { adminOrdersApi, adminShippingLabelApi, apiClient } from '../../../api';
+import { adminOrdersApi, apiClient } from '../../../api';
 import { AdminOrderDetailView } from './AdminOrderDetailView';
+import {
+  canAdminBulkConfirmOrderRow,
+  canAdminBulkCancelOrderRow,
+  canAdminBulkShipNowOrderRow,
+  canAdminBulkSchedulePickupOrderRow,
+  canAdminBulkSyncShiprocketOrderRow,
+  canAdminBulkDownloadLabelOrderRow,
+  canAdminBulkDownloadManifestOrderRow,
+  isPostConfirmOrderStatus,
+  type OrderEligibilityRow,
+} from '../../../utils/adminOrderFulfillmentEligibility';
 import {
   Select,
   SelectContent,
@@ -64,6 +75,25 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState<string>('');
   const [isBulkRunning, setIsBulkRunning] = useState(false);
+  const [bulkPickupPanelOpen, setBulkPickupPanelOpen] = useState(false);
+  const [bulkPickupDate, setBulkPickupDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  const [bulkPickupCalendar, setBulkPickupCalendar] = useState<{
+    allowedDates: string[];
+    defaultDate?: string;
+    hasScheduleRules?: boolean;
+    scheduleRulesMessage?: string;
+  } | null>(null);
+  const [bulkInlineError, setBulkInlineError] = useState<string | null>(null);
+  const [bulkFeedback, setBulkFeedback] = useState<{
+    kind: 'confirm' | 'cancel' | 'ship' | 'sync' | 'pickup';
+    summary?: { total?: number; completed?: number; skipped?: number; failed?: number; pickupIdsSaved?: number };
+    results?: Array<{ orderId: string; success?: boolean; skipped?: boolean; message?: string; code?: string }>;
+    extraSkipped: number;
+  } | null>(null);
   const [isAutoSyncing, setIsAutoSyncing] = useState(false);
   const [statusCounts, setStatusCounts] = useState<Record<OrderStatus, number>>({
     Pending: 0,
@@ -304,6 +334,9 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
 
   useEffect(() => {
     setSelectedOrderIds([]);
+    setBulkPickupPanelOpen(false);
+    setBulkInlineError(null);
+    setBulkFeedback(null);
     fetchLiveOrders();
   }, [activeTab, shippingSpeedScope, currentPage]);
 
@@ -327,6 +360,92 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
   const orderScope = shippingSpeedScope === 'same_day' ? 'ecomm' : 'ecomm';
   const visibleIds = useMemo(() => filteredOrders.map((o) => o.orderNumber || o.id), [filteredOrders]);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedOrderIds.includes(id));
+
+  const toEligibilityRow = (order: AdminOrder): OrderEligibilityRow => {
+    if (order.rawOrder) return order.rawOrder as OrderEligibilityRow;
+    return {
+      orderStatus: order.status.toLowerCase().replace(/\s+/g, '_'),
+      paymentStatus: order.paymentStatus === 'Paid' ? 'paid' : order.paymentStatus === 'Advance Paid' ? 'partially_paid' : 'pending',
+      amountPaidInr: order.paymentStatus === 'Paid' ? order.totalAmount : 0,
+      canConfirmForFulfillment: order.status === 'Pending' && (order.paymentMethod === 'COD' || order.paymentStatus === 'Paid' || order.paymentStatus === 'Advance Paid'),
+      hasAwb: Boolean(order.awbCode),
+      hasShipmentId: Boolean(order.awbCode),
+      providerStatus: order.providerStatus || undefined,
+    };
+  };
+
+  const getApiOrderId = (order: AdminOrder) =>
+    String(order.rawOrder?.orderId || order.id || order.orderNumber || '').replace(/^#/, '').trim();
+
+  const selectedRowPairs = useMemo(
+    () =>
+      filteredOrders
+        .filter((o) => selectedOrderIds.includes(o.orderNumber || o.id))
+        .map((o) => ({ order: o, apiId: getApiOrderId(o), row: toEligibilityRow(o) })),
+    [filteredOrders, selectedOrderIds]
+  );
+
+  const eligibleBulkConfirmIds = useMemo(
+    () => selectedRowPairs.filter((p) => canAdminBulkConfirmOrderRow(p.row)).map((p) => p.apiId),
+    [selectedRowPairs]
+  );
+  const eligibleBulkPendingIds = useMemo(
+    () => selectedRowPairs.filter((p) => canAdminBulkCancelOrderRow(p.row)).map((p) => p.apiId),
+    [selectedRowPairs]
+  );
+  const eligibleBulkShipIds = useMemo(
+    () => selectedRowPairs.filter((p) => canAdminBulkShipNowOrderRow(p.row)).map((p) => p.apiId),
+    [selectedRowPairs]
+  );
+  const eligibleBulkPickupIds = useMemo(
+    () => selectedRowPairs.filter((p) => canAdminBulkSchedulePickupOrderRow(p.row)).map((p) => p.apiId),
+    [selectedRowPairs]
+  );
+  const eligibleBulkSyncIds = useMemo(
+    () => selectedRowPairs.filter((p) => canAdminBulkSyncShiprocketOrderRow(p.row)).map((p) => p.apiId),
+    [selectedRowPairs]
+  );
+  const eligibleBulkInvoiceIds = useMemo(
+    () => selectedRowPairs.filter((p) => isPostConfirmOrderStatus(p.row.orderStatus)).map((p) => p.apiId),
+    [selectedRowPairs]
+  );
+  const eligibleBulkManifestIds = useMemo(
+    () => selectedRowPairs.filter((p) => canAdminBulkDownloadManifestOrderRow(p.row)).map((p) => p.apiId),
+    [selectedRowPairs]
+  );
+  const eligibleBulkLabelIds = useMemo(
+    () => selectedRowPairs.filter((p) => canAdminBulkDownloadLabelOrderRow(p.row)).map((p) => p.apiId),
+    [selectedRowPairs]
+  );
+
+  useEffect(() => {
+    if (!bulkPickupPanelOpen) return;
+    let active = true;
+    adminOrdersApi
+      .getPickupCalendar({ daysAhead: 45 }, orderScope)
+      .then((res) => {
+        if (!active) return;
+        const allowedDates: string[] = Array.isArray(res?.calendar?.allowedDates)
+          ? res.calendar.allowedDates
+          : [];
+        const defaultDate: string | undefined = res?.calendar?.defaultDate;
+        setBulkPickupCalendar({
+          allowedDates,
+          defaultDate,
+          hasScheduleRules: Boolean(res?.preferences?.hasScheduleRules),
+          scheduleRulesMessage: res?.scheduleRulesMessage,
+        });
+        if (defaultDate && allowedDates.includes(defaultDate)) {
+          setBulkPickupDate(defaultDate);
+        }
+      })
+      .catch(() => {
+        // Fallback to manual date picker
+      });
+    return () => {
+      active = false;
+    };
+  }, [bulkPickupPanelOpen, orderScope]);
 
   const toggleSelectAll = () => {
     if (allVisibleSelected) {
@@ -355,6 +474,50 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
     }
   };
 
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleBulkSchedulePickupRun = async () => {
+    setBulkInlineError(null);
+    setBulkFeedback(null);
+    const ymd = String(bulkPickupDate || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+      setBulkInlineError('Choose a valid pickup date (YYYY-MM-DD).');
+      return;
+    }
+    if (!eligibleBulkPickupIds.length) {
+      setBulkInlineError(
+        'No eligible orders. Pickup scheduling needs an AWB and no pickup date set yet (Confirmed or Processing).'
+      );
+      return;
+    }
+    setIsBulkRunning(true);
+    try {
+      const data = await adminOrdersApi.bulkSchedulePickup(eligibleBulkPickupIds, ymd, undefined, orderScope);
+      setBulkFeedback({
+        kind: 'pickup',
+        summary: data?.summary,
+        results: data?.results || [],
+        extraSkipped: Math.max(0, selectedOrderIds.length - eligibleBulkPickupIds.length),
+      });
+      setBulkPickupPanelOpen(false);
+      setBulkAction('');
+      await fetchLiveOrders();
+    } catch (err: any) {
+      setBulkInlineError(err?.message || 'Bulk schedule pickup failed');
+    } finally {
+      setIsBulkRunning(false);
+    }
+  };
+
   const handleApplyBulkAction = async () => {
     if (selectedOrderIds.length === 0) {
       toast.error('Please select at least one order');
@@ -365,11 +528,11 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
       return;
     }
 
-    const selectedRows = filteredOrders.filter((o) =>
-      selectedOrderIds.includes(o.orderNumber || o.id)
-    );
+    setBulkInlineError(null);
+    setBulkFeedback(null);
 
     if (bulkAction === 'export_csv') {
+      const selectedRows = selectedRowPairs.map((p) => p.order);
       const headers = ['Order #', 'Customer', 'Phone', 'Total (INR)', 'Payment', 'Payment Status', 'Order Status', 'Courier', 'AWB', 'Created At'];
       const csvRows = [
         headers.join(','),
@@ -391,67 +554,123 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
         ),
       ];
       const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `orders-${activeTab.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, `orders-${activeTab.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}.csv`);
       toast.success(`Exported ${selectedRows.length} order(s) to CSV`);
       return;
     }
 
-    setIsBulkRunning(true);
-    let successCount = 0;
-    let failCount = 0;
-
-    try {
-      if (bulkAction === 'download_labels') {
-        for (const row of selectedRows) {
-          const targetId = row.orderNumber || row.id;
-          try {
-            const { blob, filename } = await adminShippingLabelApi.downloadLabelFile(targetId, {
-              labelSource: 'custom',
-              storefront: orderScope,
-            });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            URL.revokeObjectURL(url);
-            successCount += 1;
-          } catch {
-            failCount += 1;
-          }
-        }
-        toast.success(`Downloaded ${successCount} label(s)${failCount ? `, ${failCount} failed` : ''}`);
-      } else if (bulkAction === 'ensure_shipment') {
-        const results = await Promise.allSettled(
-          selectedRows.map((row) => adminOrdersApi.ensureShipment(row.orderNumber || row.id, orderScope))
-        );
-        successCount = results.filter((r) => r.status === 'fulfilled').length;
-        failCount = results.length - successCount;
-        toast.success(`Created ${successCount} shipment(s)${failCount ? `, ${failCount} failed` : ''}`);
-        await fetchLiveOrders();
-      } else {
-        // Bulk fulfillment status update
-        const results = await Promise.allSettled(
-          selectedRows.map((row) =>
-            adminOrdersApi.updateFulfillmentStatus(row.orderNumber || row.id, bulkAction, undefined, orderScope)
-          )
-        );
-        successCount = results.filter((r) => r.status === 'fulfilled').length;
-        failCount = results.length - successCount;
-        toast.success(`Updated ${successCount} order(s)${failCount ? `, ${failCount} failed` : ''}`);
-        setSelectedOrderIds([]);
-        setBulkAction('');
-        await fetchLiveOrders();
+    if (bulkAction === 'schedule_pickup') {
+      if (!eligibleBulkPickupIds.length) {
+        setBulkInlineError('No eligible orders need pickup scheduling (needs AWB, no pickup booked yet).');
+        return;
       }
+      setBulkPickupPanelOpen(true);
+      return;
+    }
+
+    setIsBulkRunning(true);
+    try {
+      if (bulkAction === 'confirm') {
+        if (!eligibleBulkConfirmIds.length) {
+          setBulkInlineError('No eligible orders. Confirm applies to Pending orders with payment ready (COD or paid online).');
+          return;
+        }
+        const data = await adminOrdersApi.bulkConfirm(eligibleBulkConfirmIds, undefined, orderScope);
+        setBulkFeedback({
+          kind: 'confirm',
+          summary: data?.summary,
+          results: data?.results || [],
+          extraSkipped: Math.max(0, selectedOrderIds.length - eligibleBulkConfirmIds.length),
+        });
+        await fetchLiveOrders();
+      } else if (bulkAction === 'cancel') {
+        if (!eligibleBulkPendingIds.length) {
+          setBulkInlineError('No eligible orders. Cancel applies to Pending orders only.');
+          return;
+        }
+        if (!window.confirm(`Cancel ${eligibleBulkPendingIds.length} pending order(s)? Stock will be restored for each.`)) {
+          return;
+        }
+        const data = await adminOrdersApi.bulkCancel(eligibleBulkPendingIds, undefined, orderScope);
+        setBulkFeedback({
+          kind: 'cancel',
+          summary: data?.summary,
+          results: data?.results || [],
+          extraSkipped: Math.max(0, selectedOrderIds.length - eligibleBulkPendingIds.length),
+        });
+        await fetchLiveOrders();
+      } else if (bulkAction === 'ship_now') {
+        if (!eligibleBulkShipIds.length) {
+          setBulkInlineError('No eligible orders in the selection. Bulk ship needs Confirmed orders without an AWB yet.');
+          return;
+        }
+        const data = await adminOrdersApi.bulkShipNow(eligibleBulkShipIds, undefined, orderScope);
+        setBulkFeedback({
+          kind: 'ship',
+          summary: data?.summary,
+          results: data?.results || [],
+          extraSkipped: Math.max(0, selectedOrderIds.length - eligibleBulkShipIds.length),
+        });
+        await fetchLiveOrders();
+      } else if (bulkAction === 'sync_shiprocket') {
+        if (!eligibleBulkSyncIds.length) {
+          setBulkInlineError('No eligible orders. Refresh Shiprocket needs a Shiprocket shipment on the order.');
+          return;
+        }
+        if (!window.confirm(`Refresh Shiprocket for ${eligibleBulkSyncIds.length} order(s)? This syncs status and pickup ID (SRPID).`)) {
+          return;
+        }
+        const data = await adminOrdersApi.bulkSyncShiprocket(eligibleBulkSyncIds, undefined, orderScope);
+        setBulkFeedback({
+          kind: 'sync',
+          summary: data?.summary,
+          results: data?.results || [],
+          extraSkipped: Math.max(0, selectedOrderIds.length - eligibleBulkSyncIds.length),
+        });
+        await fetchLiveOrders();
+      } else if (bulkAction === 'download_labels_zip') {
+        if (!eligibleBulkLabelIds.length) {
+          setBulkInlineError('No eligible orders for label ZIP. Each row needs an AWB and shipment ID.');
+          return;
+        }
+        const { blob, filename } = await adminOrdersApi.bulkDownloadZip(
+          'shipping-labels-zip',
+          eligibleBulkLabelIds,
+          { concurrency: 4, labelSource: 'custom' },
+          orderScope
+        );
+        triggerBlobDownload(blob, filename);
+        toast.success(`Downloaded labels ZIP (${eligibleBulkLabelIds.length} orders)`);
+      } else if (bulkAction === 'download_manifests_zip') {
+        if (!eligibleBulkManifestIds.length) {
+          setBulkInlineError('No eligible orders for manifest ZIP. Each row needs AWB and shipment ID.');
+          return;
+        }
+        const { blob, filename } = await adminOrdersApi.bulkDownloadZip(
+          'manifests-zip',
+          eligibleBulkManifestIds,
+          { concurrency: 4 },
+          orderScope
+        );
+        triggerBlobDownload(blob, filename);
+        toast.success(`Downloaded manifests ZIP (${eligibleBulkManifestIds.length} orders)`);
+      } else if (bulkAction === 'download_invoices_zip') {
+        if (!eligibleBulkInvoiceIds.length) {
+          setBulkInlineError('No eligible orders for bulk tax invoices. Needs Confirmed (or later) orders.');
+          return;
+        }
+        const { blob, filename } = await adminOrdersApi.bulkDownloadZip(
+          'tax-invoices-zip',
+          eligibleBulkInvoiceIds,
+          { concurrency: 4 },
+          orderScope
+        );
+        triggerBlobDownload(blob, filename);
+        toast.success(`Downloaded tax invoices ZIP (${eligibleBulkInvoiceIds.length} orders)`);
+      }
+      setBulkAction('');
+    } catch (err: any) {
+      setBulkInlineError(err?.message || 'Bulk action failed');
     } finally {
       setIsBulkRunning(false);
     }
@@ -553,19 +772,37 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
               </button>
             )}
             <Select value={bulkAction || undefined} onValueChange={setBulkAction}>
-              <SelectTrigger className="w-[210px] h-9 bg-slate-50 font-bold text-navy" aria-label="Bulk Order Actions">
+              <SelectTrigger className="w-[240px] h-9 bg-slate-50 font-bold text-navy" aria-label="Bulk Order Actions">
                 <SelectValue placeholder="Bulk Actions..." />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="confirmed">Confirm Selected Orders</SelectItem>
-                <SelectItem value="ready_to_ship">Mark Ready to Ship</SelectItem>
-                <SelectItem value="processing">Mark Processing</SelectItem>
-                <SelectItem value="shipped">Mark Shipped</SelectItem>
-                <SelectItem value="delivered">Mark Delivered</SelectItem>
-                <SelectItem value="cancelled">Cancel Selected Orders</SelectItem>
-                <SelectItem value="ensure_shipment">Create Shipments (Auto Courier)</SelectItem>
-                <SelectItem value="download_labels">Download Shipping Labels</SelectItem>
-                <SelectItem value="export_csv">Export Selected to CSV</SelectItem>
+                <SelectItem value="confirm" disabled={eligibleBulkConfirmIds.length === 0}>
+                  Confirm Order(s) ({eligibleBulkConfirmIds.length})
+                </SelectItem>
+                <SelectItem value="cancel" disabled={eligibleBulkPendingIds.length === 0}>
+                  Cancel Order(s) ({eligibleBulkPendingIds.length})
+                </SelectItem>
+                <SelectItem value="ship_now" disabled={eligibleBulkShipIds.length === 0}>
+                  Ship Now — Shiprocket ({eligibleBulkShipIds.length})
+                </SelectItem>
+                <SelectItem value="sync_shiprocket" disabled={eligibleBulkSyncIds.length === 0}>
+                  Refresh Shiprocket + SRPID ({eligibleBulkSyncIds.length})
+                </SelectItem>
+                <SelectItem value="schedule_pickup" disabled={eligibleBulkPickupIds.length === 0}>
+                  Schedule Pickup… ({eligibleBulkPickupIds.length})
+                </SelectItem>
+                <SelectItem value="download_invoices_zip" disabled={eligibleBulkInvoiceIds.length === 0}>
+                  Bulk Tax Invoices ZIP ({eligibleBulkInvoiceIds.length})
+                </SelectItem>
+                <SelectItem value="download_manifests_zip" disabled={eligibleBulkManifestIds.length === 0}>
+                  Bulk Shiprocket Manifests ZIP ({eligibleBulkManifestIds.length})
+                </SelectItem>
+                <SelectItem value="download_labels_zip" disabled={eligibleBulkLabelIds.length === 0}>
+                  Bulk Shipping Labels ZIP ({eligibleBulkLabelIds.length})
+                </SelectItem>
+                <SelectItem value="export_csv">
+                  Export Selected to CSV ({selectedOrderIds.length})
+                </SelectItem>
               </SelectContent>
             </Select>
             <button
@@ -578,6 +815,152 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Bulk Selection Summary, Inline Errors, Feedback & Pickup Scheduler (Offerwale Baba workflow) */}
+        {(selectedOrderIds.length > 0 || bulkInlineError || bulkFeedback || bulkPickupPanelOpen) && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5 text-xs">
+            {selectedOrderIds.length > 0 && (
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                <span className="font-bold text-navy">{selectedOrderIds.length}</span> selected ·{' '}
+                Confirm (ready): <span className="font-bold text-navy">{eligibleBulkConfirmIds.length}</span> ·{' '}
+                Cancel (pending): <span className="font-bold text-navy">{eligibleBulkPendingIds.length}</span> ·{' '}
+                Ready for ship: <span className="font-bold text-navy">{eligibleBulkShipIds.length}</span> ·{' '}
+                Refresh Shiprocket: <span className="font-bold text-navy">{eligibleBulkSyncIds.length}</span> ·{' '}
+                Ready for pickup: <span className="font-bold text-navy">{eligibleBulkPickupIds.length}</span> ·{' '}
+                Tax invoice (ZIP): <span className="font-bold text-navy">{eligibleBulkInvoiceIds.length}</span> ·{' '}
+                Manifest (ZIP): <span className="font-bold text-navy">{eligibleBulkManifestIds.length}</span> ·{' '}
+                Shipping label (ZIP): <span className="font-bold text-navy">{eligibleBulkLabelIds.length}</span>
+              </p>
+            )}
+
+            {bulkInlineError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 flex items-center justify-between gap-2" role="alert">
+                <span>{bulkInlineError}</span>
+                <button
+                  type="button"
+                  onClick={() => setBulkInlineError(null)}
+                  className="text-[11px] font-bold underline shrink-0 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            {bulkFeedback && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {bulkFeedback.kind === 'confirm'
+                      ? 'Bulk confirm'
+                      : bulkFeedback.kind === 'cancel'
+                      ? 'Bulk cancel'
+                      : bulkFeedback.kind === 'ship'
+                      ? 'Bulk ship'
+                      : bulkFeedback.kind === 'sync'
+                      ? 'Bulk Refresh Shiprocket'
+                      : 'Bulk pickup'}{' '}
+                    finished: <strong>{bulkFeedback.summary?.completed ?? 0}</strong> completed,{' '}
+                    <strong>{bulkFeedback.summary?.skipped ?? 0}</strong> skipped,{' '}
+                    <strong>{bulkFeedback.summary?.failed ?? 0}</strong> failed (of {bulkFeedback.summary?.total ?? 0}).
+                    {bulkFeedback.kind === 'sync' && bulkFeedback.summary?.pickupIdsSaved != null && (
+                      <>
+                        {' '}SRPID saved: <strong>{bulkFeedback.summary.pickupIdsSaved}</strong>.
+                      </>
+                    )}
+                    {bulkFeedback.extraSkipped > 0
+                      ? ` ${bulkFeedback.extraSkipped} selected row(s) were not sent (ineligible).`
+                      : ''}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-[11px] font-bold text-emerald-800 underline cursor-pointer"
+                    onClick={() => setBulkFeedback(null)}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+                {Array.isArray(bulkFeedback.results) &&
+                  bulkFeedback.results.some((r) => r && !r.success && !r.skipped) && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-[11px] font-bold text-emerald-900">
+                        View failed rows
+                      </summary>
+                      <ul className="mt-1.5 max-h-40 overflow-y-auto space-y-1 text-[11px] text-slate-700 list-disc pl-4">
+                        {bulkFeedback.results
+                          .filter((r) => r && !r.success && !r.skipped)
+                          .map((r) => (
+                            <li key={r.orderId}>
+                              <span className="font-mono">{r.orderId}</span>: {r.message || r.code || 'Error'}
+                            </li>
+                          ))}
+                      </ul>
+                    </details>
+                  )}
+              </div>
+            )}
+
+            {bulkPickupPanelOpen && (
+              <div className="flex flex-wrap items-end gap-3 rounded-lg border border-orange-200 bg-white p-3">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold uppercase text-slate-500">Pickup date</label>
+                  {bulkPickupCalendar?.hasScheduleRules ? (
+                    <p className="text-[10px] text-slate-500 max-w-xs">
+                      Dates follow your Shiprocket panel schedule.
+                    </p>
+                  ) : bulkPickupCalendar?.scheduleRulesMessage ? (
+                    <p className="text-[10px] text-amber-800 max-w-xs">
+                      {bulkPickupCalendar.scheduleRulesMessage}
+                    </p>
+                  ) : null}
+                  {bulkPickupCalendar?.hasScheduleRules && bulkPickupCalendar.allowedDates.length > 0 ? (
+                    <Select
+                      value={
+                        bulkPickupCalendar.allowedDates.includes(bulkPickupDate)
+                          ? bulkPickupDate
+                          : bulkPickupCalendar.allowedDates[0]
+                      }
+                      onValueChange={setBulkPickupDate}
+                    >
+                      <SelectTrigger className="w-[180px] h-8 bg-white text-xs font-semibold">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {bulkPickupCalendar.allowedDates.map((d) => (
+                          <SelectItem key={d} value={d}>
+                            {d}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <input
+                      type="date"
+                      min={new Date().toISOString().slice(0, 10)}
+                      value={bulkPickupDate}
+                      onChange={(e) => setBulkPickupDate(e.target.value)}
+                      className="bg-white border border-slate-200 text-xs px-2.5 py-1.5 rounded-lg"
+                    />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleBulkSchedulePickupRun}
+                  disabled={isBulkRunning || !eligibleBulkPickupIds.length || !bulkPickupDate}
+                  className="px-3.5 py-1.5 text-xs font-bold text-white bg-navy rounded-lg hover:bg-navy/90 disabled:opacity-50 cursor-pointer"
+                >
+                  {isBulkRunning ? 'Scheduling...' : `Schedule pickup (${eligibleBulkPickupIds.length})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBulkPickupPanelOpen(false)}
+                  className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:underline cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Status Filter Tabs (Scrollable on Mobile) */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100">

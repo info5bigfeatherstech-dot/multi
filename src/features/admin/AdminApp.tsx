@@ -14,6 +14,7 @@ import { AdminRtoView } from './components/AdminRtoView';
 import { AdminOutOfStockInquiriesView } from './components/AdminOutOfStockInquiriesView';
 import { AdminCustomerLeadsView } from './components/AdminCustomerLeadsView';
 import { AdminAbandonedCartsView } from './components/AdminAbandonedCartsView';
+import { AdminWishlistsView } from './components/AdminWishlistsView';
 import { AdminMarketingCouponsView } from './components/AdminMarketingCouponsView';
 import { AdminDropshipperRequestsView } from './components/dropshipper/AdminDropshipperRequestsView';
 import { AdminDropshipperAccountsView } from './components/dropshipper/AdminDropshipperAccountsView';
@@ -74,6 +75,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       if (path.includes('reviews')) return 'reviews-submissions';
       if (path.includes('staff')) return 'staff';
       if (path.includes('leads')) return 'leads';
+      if (path.includes('wishlists') || path.includes('wishlist')) return 'wishlists';
       if (path.includes('marketing') || path.includes('coupons')) return 'marketing';
       if (path.includes('growth') || path.includes('abandoned')) return 'abandoned';
       if (path.includes('settings-profile')) return 'settings-profile';
@@ -188,6 +190,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       else if (path.includes('gift-customization') || path.includes('gift-custom') || path.includes('custom-gifts')) setCurrentTab('gift-customization');
       else if (path.includes('support-tickets')) setCurrentTab('support-tickets');
       else if (path.includes('leads')) setCurrentTab('leads');
+      else if (path.includes('wishlists') || path.includes('wishlist')) setCurrentTab('wishlists');
       else if (path.includes('abandoned') || path.includes('growth')) setCurrentTab('abandoned');
       else if (path.includes('staff')) setCurrentTab('staff');
       else if (path.includes('settings-profile')) setCurrentTab('settings-profile');
@@ -320,6 +323,10 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
 
       {currentTab === 'abandoned' && (
         <AdminAbandonedCartsView />
+      )}
+
+      {currentTab === 'wishlists' && (
+        <AdminWishlistsView />
       )}
 
       {currentTab === 'marketing' && (

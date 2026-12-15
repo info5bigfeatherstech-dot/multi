@@ -11,9 +11,27 @@ import {
   UserCheck,
   MessageCircle,
   Copy,
-  Check
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Bell,
+  ListChecks
 } from 'lucide-react';
 import { adminAnalyticsApi } from '../../../api';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../../components/ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../components/ui/select';
 import toast from 'react-hot-toast';
 
 export interface AdminLeadItem {
@@ -36,11 +54,15 @@ export const AdminCustomerLeadsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'New' | 'Contacted'>('all');
   const [copiedText, setCopiedText] = useState<string | null>(null);
+  const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
+  const [isBulkSending, setIsBulkSending] = useState(false);
+  const PAGE_SIZE = 20;
+  const [currentPage, setCurrentPage] = useState(1);
 
   const fetchLeads = async () => {
     setIsLoading(true);
     try {
-      const res = await adminAnalyticsApi.getCustomers({ limit: 100 });
+      const res = await adminAnalyticsApi.getCustomers({ limit: 500 });
       const rawUsers = Array.isArray(res) ? res : (res?.data || []);
       if (Array.isArray(rawUsers) && rawUsers.length > 0) {
         const mapped: AdminLeadItem[] = rawUsers.map((u: any) => ({
@@ -104,6 +126,58 @@ export const AdminCustomerLeadsView: React.FC = () => {
   const activeCartShoppers = leads.filter((l) => l.interestCategory === 'Active Cart Shopper').length;
   const wishlistShoppers = leads.filter((l) => l.interestCategory === 'Wishlist Shopper').length;
   const newLeadsCount = leads.filter((l) => l.status === 'New').length;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredLeads.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedLeads = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredLeads.slice(start, start + PAGE_SIZE);
+  }, [filteredLeads, safePage]);
+
+  const visibleLeadIds = useMemo(() => paginatedLeads.map((l) => l.id), [paginatedLeads]);
+  const allVisibleSelected =
+    visibleLeadIds.length > 0 && visibleLeadIds.every((id) => selectedLeadIds.includes(id));
+
+  const handleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedLeadIds((prev) => prev.filter((id) => !visibleLeadIds.includes(id)));
+    } else {
+      setSelectedLeadIds((prev) => Array.from(new Set([...prev, ...visibleLeadIds])));
+    }
+  };
+
+  const handleToggleLeadSelect = (id: string) => {
+    setSelectedLeadIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkReminder = async (kind: 'cart_email' | 'cart_push') => {
+    if (selectedLeadIds.length === 0) return;
+    setIsBulkSending(true);
+    try {
+      const res =
+        kind === 'cart_email'
+          ? await adminAnalyticsApi.sendBulkCartReminderEmail(selectedLeadIds)
+          : await adminAnalyticsApi.sendBulkCartReminderPush(selectedLeadIds);
+
+      const sent = res?.sent ?? res?.summary?.sent ?? res?.summary?.completed ?? selectedLeadIds.length;
+      const skipped = res?.skipped ?? res?.summary?.skipped ?? 0;
+      const label =
+        kind === 'cart_email'
+          ? 'cart reminder emails'
+          : 'cart reminder notifications';
+      toast.success(`Processed ${label}: ${sent} sent${skipped ? `, ${skipped} skipped` : ''}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Bulk reminder failed');
+    } finally {
+      setIsBulkSending(false);
+    }
+  };
 
   return (
     <div className="space-y-6 animate-fadeIn pb-12">
@@ -182,20 +256,62 @@ export const AdminCustomerLeadsView: React.FC = () => {
 
           <div className="flex items-center gap-1.5">
             <span className="text-slate-500 font-bold">Status:</span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-navy bg-white focus:outline-none focus:border-[#A44101]"
-            >
-              <option value="all">All Statuses</option>
-              <option value="New">New</option>
-              <option value="Contacted">Contacted</option>
-            </select>
+            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
+              <SelectTrigger className="w-[140px] h-9 bg-white text-xs font-bold text-navy">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="New">New</SelectItem>
+                <SelectItem value="Contacted">Contacted</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
-        <div className="text-xs font-bold text-slate-400">
-          Showing {filteredLeads.length} of {leads.length} customer leads
+        <div className="flex flex-wrap items-center gap-3">
+          {selectedLeadIds.length > 0 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedLeadIds([])}
+                className="text-xs font-bold text-slate-500 hover:text-navy underline cursor-pointer"
+              >
+                Clear
+              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={isBulkSending}
+                    className="flex items-center gap-2 bg-[#A44101] hover:bg-[#8C3701] text-white px-3.5 py-2 rounded-xl font-bold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    <ListChecks className="w-4 h-4" />
+                    <span>{isBulkSending ? 'Sending...' : `Bulk Actions (${selectedLeadIds.length})`}</span>
+                    <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64">
+                  <DropdownMenuItem onClick={() => handleBulkReminder('cart_email')}>
+                    <Mail className="w-3.5 h-3.5 mr-2 text-indigo-600" />
+                    Send cart reminder (Email)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleBulkReminder('cart_push')}>
+                    <Bell className="w-3.5 h-3.5 mr-2 text-amber-500" />
+                    Send cart reminder (Notification)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled title="WhatsApp bulk — connect WATI/Meta API later">
+                    <MessageCircle className="w-3.5 h-3.5 mr-2 text-slate-400" />
+                    WhatsApp (coming soon)
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
+
+          <div className="text-xs font-bold text-slate-400">
+            Showing {filteredLeads.length} of {leads.length} customer leads
+          </div>
         </div>
       </div>
 
@@ -205,6 +321,15 @@ export const AdminCustomerLeadsView: React.FC = () => {
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200">
               <tr>
+                <th className="py-3 pl-4 pr-2 w-10">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={handleSelectAll}
+                    className="rounded border-slate-300 text-[#A44101] focus:ring-[#A44101] cursor-pointer w-4 h-4"
+                    aria-label="Select all customer leads"
+                  />
+                </th>
                 <th className="py-3 px-4">Customer Lead</th>
                 <th className="py-3 px-4">Contact Info</th>
                 <th className="py-3 px-4">Shopper Intent</th>
@@ -215,21 +340,31 @@ export const AdminCustomerLeadsView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredLeads.length === 0 ? (
+              {paginatedLeads.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     No customer leads match the selected filter.
                   </td>
                 </tr>
               ) : (
-                filteredLeads.map((lead) => {
+                paginatedLeads.map((lead) => {
                   const cleanPhone = lead.phone.replace(/[^0-9]/g, '');
                   const whatsappUrl = cleanPhone 
                     ? `https://wa.me/${cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone}?text=${encodeURIComponent(`Hi ${lead.name}, thank you for visiting Mehta Mart! Can we help you find anything today?`)}`
                     : null;
+                  const isSelected = selectedLeadIds.includes(lead.id);
 
                   return (
-                    <tr key={lead.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={lead.id} className={`hover:bg-slate-50/70 transition-colors ${isSelected ? 'bg-orange-50/40' : ''}`}>
+                      <td className="py-3.5 pl-4 pr-2">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => handleToggleLeadSelect(lead.id)}
+                          className="rounded border-slate-300 text-[#A44101] focus:ring-[#A44101] cursor-pointer w-4 h-4"
+                          aria-label={`Select ${lead.name}`}
+                        />
+                      </td>
                       {/* Name */}
                       <td className="py-3.5 px-4 font-bold text-navy">
                         <div>
@@ -355,6 +490,62 @@ export const AdminCustomerLeadsView: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Controls (20 per page) */}
+        {totalPages > 1 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-slate-50/50 text-xs">
+            <span className="font-semibold text-slate-500">
+              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredLeads.length)} of {filteredLeads.length} leads
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={safePage <= 1}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-navy hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
+              </button>
+              {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                .reduce<(number | 'ellipsis')[]>((acc, p, idx, arr) => {
+                  if (idx > 0 && p - (arr[idx - 1] as number) > 1) acc.push('ellipsis');
+                  acc.push(p);
+                  return acc;
+                }, [])
+                .map((item, idx) =>
+                  item === 'ellipsis' ? (
+                    <span key={`el-${idx}`} className="px-1.5 text-slate-400 font-bold">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setCurrentPage(item)}
+                      className={`min-w-[30px] h-7 px-2 rounded-lg font-bold transition-colors cursor-pointer ${
+                        safePage === item
+                          ? 'bg-navy text-white'
+                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+              <button
+                type="button"
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage >= totalPages}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold text-navy hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

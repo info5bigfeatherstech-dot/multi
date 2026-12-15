@@ -38,7 +38,8 @@ import {
   Lightbulb,
   Zap,
   Gift,
-  Layers
+  Layers,
+  Heart
 } from 'lucide-react';
 import { AdminUser, mockAdminStore } from '../mockAdminStore';
 import {
@@ -78,6 +79,7 @@ export type AdminTab =
   | 'outofstock' 
   | 'leads' 
   | 'abandoned' 
+  | 'wishlists'
   | 'marketing' 
   | 'support-tickets'
   | 'staff'
@@ -823,6 +825,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                       label="Abandoned Carts"
                       isActive={currentTab === 'abandoned'}
                       onClick={() => handleTabClick('abandoned')}
+                    />
+
+                    <SidebarNavItem
+                      icon={Heart}
+                      label="Wishlists"
+                      isActive={currentTab === 'wishlists'}
+                      onClick={() => handleTabClick('wishlists')}
                     />
 
                     <SidebarNavItem

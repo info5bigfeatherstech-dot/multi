@@ -196,10 +196,27 @@ export const adminAnalyticsApi = {
       throw new Error(normalizeApiError(err));
     }
   },
-  getAbandonedCarts: async () => {
+  getAllCarts: async (params?: { page?: number; limit?: number; sortBy?: string; order?: string }) => {
     try {
-      const res = await apiClient.get("/admin/analytics/carts/abandoned");
-      return res.data?.data || res.data || [];
+      const res = await apiClient.get("/admin/analytics/carts", {
+        params: {
+          page: params?.page ?? 1,
+          limit: params?.limit ?? 20,
+          sortBy: params?.sortBy ?? 'createdAt',
+          order: params?.order ?? 'desc',
+        },
+      });
+      return res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  getAbandonedCarts: async (params?: { page?: number; limit?: number; hours?: number }) => {
+    try {
+      const res = await apiClient.get("/admin/analytics/carts/abandoned", {
+        params: params ? { page: params.page ?? 1, limit: params.limit ?? 20, hours: params.hours ?? 24 } : undefined,
+      });
+      return params ? res.data : (res.data?.data || res.data || []);
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
@@ -212,18 +229,95 @@ export const adminAnalyticsApi = {
       throw new Error(normalizeApiError(err));
     }
   },
-  getPopularWishlists: async () => {
+  sendBulkCartReminderEmail: async (userIds: string[]) => {
     try {
-      const res = await apiClient.get("/admin/analytics/wishlists/popular-products");
-      return res.data?.data || res.data || [];
+      const res = await apiClient.post(
+        "/admin/analytics/users/bulk-cart-reminder-email",
+        { userIds },
+        { timeout: 180000 }
+      );
+      return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
   },
-  getHighValueCarts: async () => {
+  sendBulkCartReminderPush: async (userIds: string[]) => {
     try {
-      const res = await apiClient.get("/admin/analytics/carts/high-value");
-      return res.data?.data || res.data || [];
+      const res = await apiClient.post(
+        "/admin/analytics/users/bulk-cart-reminder-push",
+        { userIds },
+        { timeout: 60000 }
+      );
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  sendBulkWishlistReminderPush: async (userIds: string[]) => {
+    try {
+      const res = await apiClient.post(
+        "/admin/analytics/users/bulk-wishlist-reminder-push",
+        { userIds },
+        { timeout: 60000 }
+      );
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  getAllWishlists: async (params?: { page?: number; limit?: number; sortBy?: string; order?: string }) => {
+    try {
+      const res = await apiClient.get("/admin/analytics/wishlists", {
+        params: {
+          page: params?.page ?? 1,
+          limit: params?.limit ?? 20,
+          sortBy: params?.sortBy ?? 'createdAt',
+          order: params?.order ?? 'desc',
+        },
+      });
+      return res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  getStaleWishlists: async (params?: { page?: number; limit?: number; days?: number }) => {
+    try {
+      const res = await apiClient.get("/admin/analytics/wishlists/stale", {
+        params: {
+          page: params?.page ?? 1,
+          limit: params?.limit ?? 20,
+          days: params?.days ?? 7,
+        },
+      });
+      return res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  getPopularWishlists: async (params?: { limit?: number }) => {
+    try {
+      const res = await apiClient.get("/admin/analytics/wishlists/popular-products", {
+        params: params?.limit ? { limit: params.limit } : undefined,
+      });
+      return params ? res.data : (res.data?.data || res.data || []);
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  getHighValueCarts: async (params?: { page?: number; limit?: number; minAmount?: number }) => {
+    try {
+      const res = await apiClient.get("/admin/analytics/carts/high-value", {
+        params: params ? { page: params.page ?? 1, limit: params.limit ?? 20, minAmount: params.minAmount ?? 5000 } : undefined,
+      });
+      return params ? res.data : (res.data?.data || res.data || []);
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  getCartById: async (cartId: string) => {
+    try {
+      const res = await apiClient.get(`/admin/analytics/carts/${encodeURIComponent(cartId)}`);
+      return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
@@ -877,6 +971,159 @@ export const adminOrdersApi = {
       if (data && typeof data === 'object') return { success: false, ...data };
       throw new Error(normalizeApiError(err));
     }
+  },
+  getPickupCalendar: async (
+    params?: { daysAhead?: number; refresh?: boolean },
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    try {
+      const query: Record<string, any> = {};
+      if (params?.daysAhead != null) query.daysAhead = params.daysAhead;
+      if (params?.refresh) query.refresh = '1';
+      const res = await apiClient.get("/orders/admin/fulfillment/pickup-calendar", {
+        ...adminOrderScopeConfig(storefront),
+        params: query,
+      });
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  bulkConfirm: async (
+    orderIds: string[],
+    concurrency?: number,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    try {
+      const payload: Record<string, any> = { orderIds };
+      if (concurrency != null) payload.concurrency = concurrency;
+      const res = await apiClient.post(
+        "/orders/admin/items/bulk-approval/confirm",
+        payload,
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  bulkCancel: async (
+    orderIds: string[],
+    concurrency?: number,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    try {
+      const payload: Record<string, any> = { orderIds };
+      if (concurrency != null) payload.concurrency = concurrency;
+      const res = await apiClient.post(
+        "/orders/admin/items/bulk-approval/cancel",
+        payload,
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  bulkShipNow: async (
+    orderIds: string[],
+    options?: { concurrency?: number; courierId?: number },
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    try {
+      const payload: Record<string, any> = { orderIds };
+      if (options?.concurrency != null) payload.concurrency = options.concurrency;
+      if (options?.courierId != null) payload.courierId = options.courierId;
+      const res = await apiClient.post(
+        "/orders/admin/items/bulk-fulfillment/ship-now",
+        payload,
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  bulkSchedulePickup: async (
+    orderIds: string[],
+    pickupDate: string,
+    concurrency?: number,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    try {
+      const payload: Record<string, any> = { orderIds, pickupDate };
+      if (concurrency != null) payload.concurrency = concurrency;
+      const res = await apiClient.post(
+        "/orders/admin/items/bulk-fulfillment/schedule-pickup",
+        payload,
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  bulkSyncShiprocket: async (
+    orderIds: string[],
+    concurrency?: number,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    try {
+      const payload: Record<string, any> = { orderIds };
+      if (concurrency != null) payload.concurrency = concurrency;
+      const res = await apiClient.post(
+        "/orders/admin/items/bulk-fulfillment/sync-shiprocket",
+        payload,
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  bulkDownloadZip: async (
+    kind: 'shipping-labels-zip' | 'manifests-zip' | 'tax-invoices-zip',
+    orderIds: string[],
+    options?: { concurrency?: number; labelSource?: string },
+    storefront: LabelSettingsStorefront = "ecomm"
+  ): Promise<{ blob: Blob; filename: string }> => {
+    const payload: Record<string, any> = {
+      orderIds,
+      concurrency: options?.concurrency ?? 4,
+    };
+    if (options?.labelSource) payload.labelSource = options.labelSource;
+    const res = await apiClient.post(
+      `/orders/admin/items/bulk-documents/${kind}`,
+      payload,
+      {
+        ...adminOrderScopeConfig(storefront),
+        responseType: 'blob',
+        timeout: 180000,
+      }
+    );
+    const blob: Blob = res.data;
+    const ct = String(res.headers?.['content-type'] || '');
+    if (ct.includes('application/json')) {
+      const text = await blob.text();
+      let msg = 'Bulk download failed';
+      try {
+        const parsed = JSON.parse(text);
+        msg = parsed?.message || parsed?.error || msg;
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(msg);
+    }
+    if (!(blob instanceof Blob) || blob.size === 0) {
+      throw new Error('Unexpected empty response from server.');
+    }
+    const prefix =
+      kind === 'shipping-labels-zip'
+        ? 'shipping-labels-bulk'
+        : kind === 'manifests-zip'
+        ? 'shiprocket-manifests-bulk'
+        : 'tax-invoices-bulk';
+    return { blob, filename: `${prefix}-${Date.now()}.zip` };
   },
 };
 
