@@ -79,6 +79,7 @@ export type AdminTab =
   | 'leads' 
   | 'abandoned' 
   | 'marketing' 
+  | 'support-tickets'
   | 'staff'
   | 'settings'
   | 'settings-profile'
@@ -845,6 +846,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                       label="Gift Customization"
                       isActive={currentTab === 'gift-customization'}
                       onClick={() => handleTabClick('gift-customization')}
+                    />
+
+                    <SidebarNavItem
+                      icon={MessageSquare}
+                      label="Support Tickets"
+                      isActive={currentTab === 'support-tickets'}
+                      onClick={() => handleTabClick('support-tickets')}
                     />
                   </div>
                 </div>

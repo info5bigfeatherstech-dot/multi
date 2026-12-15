@@ -15,14 +15,19 @@ import {
   Loader2,
   X,
   Clock,
-  RotateCcw,
   AlertTriangle,
-  User,
   Package,
   TrendingUp,
   BarChart2
 } from 'lucide-react';
 import { adminRtoApi, AdminRtoOrder } from '../../../api';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../components/ui/select';
 import toast from 'react-hot-toast';
 
 type RtoSubTab = 
@@ -334,385 +339,220 @@ export const AdminRtoView: React.FC = () => {
     return list;
   }, [orders, activeSubTab, sectionFilter, sortFilter]);
 
-  // Sub-sidebar tabs list
+  // Compact view tabs (replaces redundant nested sidebar)
   const subTabs = [
-    { id: 'management', label: 'RTO Management' },
-    { id: 'customer', label: 'Customer Related RTO' },
-    { id: 'courier', label: 'Courier Related RTO' },
-    { id: 'partial_paid', label: 'Partial Paid RTO' },
+    { id: 'management', label: 'All RTOs' },
+    { id: 'customer', label: 'Customer Related' },
+    { id: 'courier', label: 'Courier Related' },
+    { id: 'partial_paid', label: 'Partial Paid' },
     { id: 'refund_pending', label: 'Refund Pending' },
-    { id: 'refund_processed', label: 'Refund Processed' },
-    { id: 'refund_rejected', label: 'Refund Rejected' },
-    { id: 'closed', label: 'Closed RTOs' },
-    { id: 'analytics', label: 'Analytics Insights' },
-    { id: 'export', label: 'Export Reports' },
+    { id: 'refund_processed', label: 'Refunded' },
+    { id: 'refund_rejected', label: 'Rejected' },
+    { id: 'closed', label: 'Closed' },
   ];
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto min-h-[calc(100vh-4rem)] font-roboto text-slate-800 animate-fadeIn">
-      {/* =========================================================================
-          LEFT SUB-SIDEBAR: RTO MODULE
-         ========================================================================= */}
-      <aside className="w-full lg:w-60 shrink-0 space-y-4">
-        <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs space-y-3">
-          {/* Header */}
-          <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-            <div className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200/80 flex items-center justify-center text-[#A44101] shadow-2xs">
-              <Truck className="w-4 h-4 stroke-[2.2]" />
-            </div>
-            <div>
-              <h2 className="text-sm font-black text-navy leading-tight">RTO Module</h2>
-              <p className="text-[11px] text-slate-400 font-medium">Returns to Origin</p>
-            </div>
-          </div>
-
-          {/* Navigation List */}
-          <nav className="space-y-0.5">
-            {subTabs.map((tab) => {
-              const isActive = activeSubTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveSubTab(tab.id as RtoSubTab);
-                    setCurrentPage(1);
-                  }}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs transition-all cursor-pointer text-left ${
-                    isActive
-                      ? 'bg-[#A44101]/10 text-[#A44101] font-bold shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 font-medium'
-                  }`}
-                >
-                  <span className="truncate">{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </aside>
-
-      {/* =========================================================================
-          RIGHT MAIN PANEL
-         ========================================================================= */}
-      <main className="flex-1 min-w-0 space-y-5">
+    <div className="space-y-5 font-roboto text-slate-800 animate-fadeIn">
+      <main className="w-full min-w-0 space-y-5">
         {/* 1. Header with Title & Top Action Buttons */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl sm:text-2xl font-black text-navy tracking-tight">
-              {subTabs.find((t) => t.id === activeSubTab)?.label || 'RTO Management'}
+            <h1 className="text-xl sm:text-2xl font-black text-navy tracking-tight flex items-center gap-2">
+              <Truck className="w-6 h-6 text-[#A44101]" />
+              <span>RTO Management</span>
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 capitalize">
-              Inspect, track, synchronize statuses, and disburse refunds for delivery failure orders
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Inspect, track, synchronize courier statuses, and disburse refunds for returned orders.
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={fetchRtoData}
               disabled={isLoading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-all cursor-pointer disabled:opacity-50 uppercase tracking-wider"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-all cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[#A44101]' : 'text-slate-600'}`} />
-              <span>REFRESH</span>
+              <span>Refresh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={isExporting}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-all cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-600" />
+              <span>Export CSV</span>
             </button>
 
             <button
               type="button"
               onClick={handleSyncCourier}
               disabled={isSyncing}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50 uppercase tracking-wider"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-navy hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>AUTO-SYNC</span>
+              <span>{isSyncing ? 'Syncing...' : 'Auto-Sync'}</span>
             </button>
           </div>
         </div>
 
-        {/* 2. KPI Cards Grid: Row 1 (5 cards) & Row 2 (4 cards) */}
-        <div className="space-y-3">
-          {/* Row 1: 5 cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {/* TOTAL RTO */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs relative">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  TOTAL RTO
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shadow-2xs">
-                  <Package className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-navy mt-1">
-                {metrics.totalRto}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                All returned orders
+        {/* 2. Compact 4-Card Summary */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total RTO</span>
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <Package className="w-4 h-4" />
               </div>
             </div>
-
-            {/* PENDING INSPECTION */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs relative">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  PENDING INSPECTION
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shadow-2xs">
-                  <Clock className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-navy mt-1">
-                {metrics.pendingInspection}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Awaiting action
-              </div>
-            </div>
-
-            {/* REFUNDED */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs relative">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  REFUNDED
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shadow-2xs">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-navy mt-1">
-                {metrics.refunded}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Completed refunds
-              </div>
-            </div>
-
-            {/* CLOSED */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs relative">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  CLOSED
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shadow-2xs">
-                  <XCircle className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-navy mt-1">
-                {metrics.closed}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Resolved cases
-              </div>
-            </div>
-
-            {/* REFUND FAILED */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs relative col-span-2 sm:col-span-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  REFUND FAILED
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shadow-2xs">
-                  <AlertTriangle className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-navy mt-1">
-                {metrics.failed}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Gateway / bank issues
-              </div>
+            <div className="text-2xl font-black text-navy mt-1">{metrics.totalRto}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {metrics.customerRelated} customer • {metrics.courierRelated} courier
             </div>
           </div>
 
-          {/* Row 2: 4 cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {/* CUSTOMER RELATED */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs relative">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  CUSTOMER RELATED
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shadow-2xs">
-                  <User className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-navy mt-1">
-                {metrics.customerRelated}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Refused / unavailable
+          <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending Action</span>
+              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <Clock className="w-4 h-4" />
               </div>
             </div>
+            <div className="text-2xl font-black text-navy mt-1">{metrics.pendingInspection}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {metrics.eligibleForRefund} eligible for refund
+            </div>
+          </div>
 
-            {/* COURIER RELATED */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs relative">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  COURIER RELATED
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shadow-2xs">
-                  <Truck className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-navy mt-1">
-                {metrics.courierRelated}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Bad address / logistics
+          <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Refunded</span>
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <CheckCircle2 className="w-4 h-4" />
               </div>
             </div>
+            <div className="text-2xl font-black text-navy mt-1">{metrics.refunded}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              ₹{Math.round(metrics.totalRefundAmount).toLocaleString('en-IN')} total disbursed
+            </div>
+          </div>
 
-            {/* ELIGIBLE FOR REFUND */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs relative">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  ELIGIBLE FOR REFUND
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center shadow-2xs">
-                  <RotateCcw className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-navy mt-1">
-                {metrics.eligibleForRefund}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Meets refund criteria
+          <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Closed / Issues</span>
+              <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                <AlertTriangle className="w-4 h-4" />
               </div>
             </div>
-
-            {/* TOTAL REFUND AMOUNT */}
-            <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs relative">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  TOTAL REFUND AMOUNT
-                </span>
-                <div className="w-7 h-7 rounded-xl bg-orange-50 text-[#A44101] flex items-center justify-center shadow-2xs">
-                  <IndianRupee className="w-4 h-4" />
-                </div>
-              </div>
-              <div className="text-2xl font-black text-navy mt-1">
-                ₹{Math.round(metrics.totalRefundAmount).toLocaleString('en-IN')}
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">
-                Cumulative value
-              </div>
+            <div className="text-2xl font-black text-navy mt-1">{metrics.closed}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {metrics.failed} failed • {metrics.rejected} rejected
             </div>
           </div>
         </div>
 
-        {/* 3. Filter Status Pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          {[
-            { id: 'all', label: 'All', count: metrics.totalRto },
-            { id: 'pending', label: 'Pending', count: metrics.pendingInspection },
-            { id: 'refunded', label: 'Refunded', count: metrics.refunded },
-            { id: 'closed', label: 'Closed', count: metrics.closed },
-            { id: 'failed', label: 'Failed', count: metrics.failed },
-            { id: 'rejected', label: 'Rejected', count: metrics.rejected },
-          ].map((pill) => {
-            const isSelected = statusFilter === pill.id;
-            return (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => {
-                  setStatusFilter(pill.id);
-                  setCurrentPage(1);
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  isSelected
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-white hover:bg-slate-50 border border-slate-200 text-slate-700'
-                }`}
-              >
-                <span>{pill.label}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                  {pill.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* 4. Search and Action Filter Bar Card */}
-        <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200/90 shadow-2xs">
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            {/* Search Input and Search Button */}
+        {/* 3. Unified Filter, Search & View Tabs Card */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-2xs space-y-3.5">
+          {/* Top row: Spacious Search + Dropdown Filters */}
+          <div className="flex flex-col md:flex-row md:items-center gap-3">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 setCurrentPage(1);
                 fetchRtoData();
               }}
-              className="flex items-center gap-2 flex-1 max-w-md"
+              className="relative flex-1"
             >
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search Order ID / Customer / Phone..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#A44101] focus:bg-white transition-all text-navy"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer uppercase tracking-wider"
-              >
-                SEARCH
-              </button>
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search by Order #, Customer Name, Phone, or AWB..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#A44101] focus:bg-white transition-all text-navy"
+              />
             </form>
 
-            {/* Filter Dropdown, Sort, and Quick Actions */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* All Sections dropdown */}
-              <select
-                value={sectionFilter}
-                onChange={(e) => setSectionFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-[#A44101] cursor-pointer"
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Select
+                value={activeSubTab}
+                onValueChange={(val) => {
+                  setActiveSubTab(val as RtoSubTab);
+                  setCurrentPage(1);
+                }}
               >
-                <option value="all">All Sections</option>
-                <option value="customer">Customer Related (Refused/Cancelled)</option>
-                <option value="courier">Courier Related (Bad Address/Logistics)</option>
-                <option value="verified">Warehouse Arrival Verified</option>
-              </select>
+                <SelectTrigger className="w-auto min-w-[140px] h-9 font-semibold text-slate-700" aria-label="RTO Category View">
+                  <SelectValue placeholder="All RTOs" />
+                </SelectTrigger>
+                <SelectContent>
+                  {subTabs.map((tab) => (
+                    <SelectItem key={tab.id} value={tab.id}>
+                      {tab.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
-              {/* Sort dropdown */}
-              <select
-                value={sortFilter}
-                onChange={(e) => setSortFilter(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-700 focus:outline-none focus:border-[#A44101] cursor-pointer"
-              >
-                <option value="newest">Creation Date (High/Newest first)</option>
-                <option value="oldest">Creation Date (Oldest first)</option>
-                <option value="amount_desc">Refund Amount (High to Low)</option>
-              </select>
+              <Select value={sectionFilter} onValueChange={setSectionFilter}>
+                <SelectTrigger className="w-auto min-w-[140px] h-9 font-semibold text-slate-700" aria-label="Filter by Reason">
+                  <SelectValue placeholder="All Reasons" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Reasons</SelectItem>
+                  <SelectItem value="customer">Customer Related</SelectItem>
+                  <SelectItem value="courier">Courier Related</SelectItem>
+                  <SelectItem value="verified">Warehouse Verified</SelectItem>
+                </SelectContent>
+              </Select>
 
-              {/* AUTO-SYNC STATUSES inline */}
-              <button
-                type="button"
-                onClick={handleSyncCourier}
-                disabled={isSyncing}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 hover:text-navy cursor-pointer transition-colors"
-                title="Synchronize tracking with carrier"
-              >
-                <RotateCcw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[#A44101]' : 'text-slate-500'}`} />
-                <span className="uppercase text-[11px] tracking-wide">AUTO-SYNC STATUSES</span>
-              </button>
-
-              {/* EXPORT REPORT button */}
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                disabled={isExporting}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition-all cursor-pointer disabled:opacity-50 uppercase tracking-wide"
-              >
-                <Download className="w-3.5 h-3.5 text-slate-600" />
-                <span>EXPORT REPORT</span>
-              </button>
+              <Select value={sortFilter} onValueChange={setSortFilter}>
+                <SelectTrigger className="w-auto min-w-[140px] h-9 font-semibold text-slate-700" aria-label="Sort RTO Orders">
+                  <SelectValue placeholder="Newest First" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="newest">Newest First</SelectItem>
+                  <SelectItem value="oldest">Oldest First</SelectItem>
+                  <SelectItem value="amount_desc">Highest Refund</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
+          </div>
+
+          {/* Bottom row: Status Filter Pills */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+            {[
+              { id: 'all', label: 'All', count: metrics.totalRto },
+              { id: 'pending', label: 'Pending', count: metrics.pendingInspection },
+              { id: 'refunded', label: 'Refunded', count: metrics.refunded },
+              { id: 'closed', label: 'Closed', count: metrics.closed },
+              { id: 'failed', label: 'Failed', count: metrics.failed },
+              { id: 'rejected', label: 'Rejected', count: metrics.rejected },
+            ].map((pill) => {
+              const isSelected = statusFilter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(pill.id);
+                    setCurrentPage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-navy text-white shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  <span>{pill.label}</span>
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-white/20 text-white' : 'bg-white text-slate-600'}`}>
+                    {pill.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {/* Bulk Action Bar (Visible when orders checked) */}

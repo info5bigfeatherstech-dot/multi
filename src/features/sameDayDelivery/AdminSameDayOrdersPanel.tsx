@@ -3,6 +3,13 @@ import { RefreshCw, Search, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminSameDayDeliveryApi } from '../../api/adminApi';
 import { AdminSameDayOrderDetailView } from './AdminSameDayOrderDetailView';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
 
 const SDD_TABS = [
   { id: 'pending', label: 'Pending' },
@@ -44,6 +51,9 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [bulkAction, setBulkAction] = useState<string>('');
+  const [isBulkRunning, setIsBulkRunning] = useState(false);
 
   const fetchSummary = useCallback(async () => {
     setSummaryLoading(true);
@@ -84,6 +94,7 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
   }, [tab, page, search]);
 
   useEffect(() => {
+    setSelectedOrderIds([]);
     fetchOrders();
   }, [fetchOrders]);
 
@@ -134,6 +145,89 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
       },
     ];
   }, [summary]);
+
+  const visibleIds = useMemo(() => orders.map((o) => String(o.orderId)), [orders]);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedOrderIds.includes(id));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedOrderIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedOrderIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleApplyBulkAction = async () => {
+    if (selectedOrderIds.length === 0) {
+      toast.error('Please select at least one order');
+      return;
+    }
+    if (!bulkAction) {
+      toast.error('Please choose a bulk action');
+      return;
+    }
+
+    const selectedRows = orders.filter((o) => selectedOrderIds.includes(String(o.orderId)));
+
+    if (bulkAction === 'export_csv') {
+      const headers = ['Order ID', 'Contact Name', 'Phone', 'Date', 'Amount (INR)', 'Status', 'Pincode', 'Payment'];
+      const csvRows = [
+        headers.join(','),
+        ...selectedRows.map((o) =>
+          [
+            o.orderId,
+            o.name || '',
+            o.phone || '',
+            formatDateTime(o.createdAt),
+            o.totalAmount ?? '',
+            String(o.orderStatus || '').replace(/_/g, ' '),
+            o.pincode || '',
+            String(o.paymentStatus || '').replace(/_/g, ' '),
+          ]
+            .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+            .join(',')
+        ),
+      ];
+      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `same-day-orders-${tab}-${Date.now()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${selectedRows.length} order(s) to CSV`);
+      return;
+    }
+
+    setIsBulkRunning(true);
+    try {
+      const results = await Promise.allSettled(
+        selectedRows.map((row) =>
+          bulkAction === 'ship'
+            ? adminSameDayDeliveryApi.shipOrder(String(row.orderId))
+            : adminSameDayDeliveryApi.cancelOrder(String(row.orderId))
+        )
+      );
+      const successCount = results.filter((r) => r.status === 'fulfilled').length;
+      const failCount = results.length - successCount;
+      toast.success(
+        `${bulkAction === 'ship' ? 'Shipped' : 'Cancelled'} ${successCount} order(s)${failCount ? `, ${failCount} failed` : ''}`
+      );
+      setSelectedOrderIds([]);
+      setBulkAction('');
+      await Promise.all([fetchOrders(), fetchSummary()]);
+    } finally {
+      setIsBulkRunning(false);
+    }
+  };
 
   if (selectedId) {
     return (
@@ -221,44 +315,85 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2 px-3 py-2.5 border-b border-slate-100">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              placeholder="Search order ID, name, phone, pincode…"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  setSearch(searchInput.trim());
-                  setPage(1);
-                }
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-4 py-3 border-b border-slate-100">
+          <div className="flex items-center gap-2 flex-1">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                placeholder="Search order ID, name, phone, pincode…"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    setSearch(searchInput.trim());
+                    setPage(1);
+                  }
+                }}
+                className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm outline-none focus:bg-white focus:border-[#A44101] transition-all"
+              />
+            </div>
+            <button
+              type="button"
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-navy shrink-0 cursor-pointer transition-colors"
+              onClick={() => {
+                setSearch(searchInput.trim());
+                setPage(1);
               }}
-              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-[#A44101]"
-            />
+            >
+              Search
+            </button>
+            {(searchInput || search) && (
+              <button
+                type="button"
+                className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 shrink-0 cursor-pointer transition-colors"
+                onClick={() => {
+                  setSearchInput('');
+                  setSearch('');
+                  setPage(1);
+                }}
+              >
+                Clear
+              </button>
+            )}
           </div>
-          <button
-            type="button"
-            className="text-xs font-bold text-[#A44101] px-2 shrink-0"
-            onClick={() => {
-              setSearch(searchInput.trim());
-              setPage(1);
-            }}
-          >
-            Search
-          </button>
-          <button
-            type="button"
-            className="text-xs font-medium text-slate-500 px-2 shrink-0"
-            onClick={() => {
-              setSearchInput('');
-              setSearch('');
-              setPage(1);
-            }}
-          >
-            Clear
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <span className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border ${
+              selectedOrderIds.length > 0
+                ? 'bg-orange-50 text-[#A44101] border-orange-200'
+                : 'bg-slate-50 text-slate-500 border-slate-200'
+            }`}>
+              {selectedOrderIds.length} selected
+            </span>
+            {selectedOrderIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedOrderIds([])}
+                className="text-xs font-bold text-slate-500 hover:text-navy underline cursor-pointer px-1"
+              >
+                Clear
+              </button>
+            )}
+            <Select value={bulkAction || undefined} onValueChange={setBulkAction}>
+              <SelectTrigger className="w-[195px] h-9 bg-slate-50 font-bold text-navy" aria-label="Same Day Bulk Actions">
+                <SelectValue placeholder="Bulk Actions..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ship">Mark Shipped</SelectItem>
+                <SelectItem value="cancel">Cancel Selected Orders</SelectItem>
+                <SelectItem value="export_csv">Export Selected to CSV</SelectItem>
+              </SelectContent>
+            </Select>
+            <button
+              type="button"
+              onClick={handleApplyBulkAction}
+              disabled={selectedOrderIds.length === 0 || !bulkAction || isBulkRunning}
+              className="px-4 py-2 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+            >
+              {isBulkRunning ? 'Applying...' : 'Apply'}
+            </button>
+          </div>
         </div>
 
         {loading && orders.length === 0 ? (
@@ -270,6 +405,15 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
             <table className="w-full text-left border-collapse">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr className="text-[11px] text-slate-500 uppercase tracking-tight">
+                  <th className="pl-4 pr-2 py-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAll}
+                      className="rounded border-slate-300 text-[#A44101] focus:ring-[#A44101] cursor-pointer"
+                      aria-label="Select all same-day orders on this page"
+                    />
+                  </th>
                   <th className="px-4 py-3 font-bold">Order ID</th>
                   <th className="px-4 py-3 font-bold">Contact</th>
                   <th className="px-4 py-3 font-bold">Date</th>
@@ -280,12 +424,27 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {orders.map((order) => (
+                {orders.map((order) => {
+                  const id = String(order.orderId);
+                  const isSelected = selectedOrderIds.includes(id);
+                  return (
                   <tr
-                    key={order.orderId}
-                    onClick={() => openOrder(order.orderId)}
-                    className="hover:bg-orange-50/30 transition-colors text-[13px] text-slate-700 cursor-pointer"
+                    key={id}
+                    onClick={() => openOrder(id)}
+                    className={`hover:bg-orange-50/30 transition-colors text-[13px] text-slate-700 cursor-pointer ${isSelected ? 'bg-orange-50/40' : ''}`}
                   >
+                    <td
+                      className="pl-4 pr-2 py-3.5 w-10"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectOne(id)}
+                        className="rounded border-slate-300 text-[#A44101] focus:ring-[#A44101] cursor-pointer"
+                        aria-label={`Select order ${id}`}
+                      />
+                    </td>
                     <td className="px-4 py-3.5 text-navy font-semibold">{order.orderId}</td>
                     <td className="px-4 py-3.5">
                       <div className="font-medium text-slate-800">{order.name || '—'}</div>
@@ -303,7 +462,8 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
                       {String(order.paymentStatus || '').replace(/_/g, ' ')}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

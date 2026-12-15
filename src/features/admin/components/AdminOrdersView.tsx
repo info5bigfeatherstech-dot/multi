@@ -11,8 +11,16 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { mockAdminStore, OrderStatus, AdminOrder } from '../mockAdminStore';
-import { adminOrdersApi } from '../../../api';
+import { adminOrdersApi, adminShippingLabelApi, apiClient } from '../../../api';
 import { AdminOrderDetailView } from './AdminOrderDetailView';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../components/ui/select';
+import toast from 'react-hot-toast';
 
 interface AdminOrdersViewProps {
   initialStatusFilter?: string;
@@ -53,6 +61,10 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [totalOrders, setTotalOrders] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [bulkAction, setBulkAction] = useState<string>('');
+  const [isBulkRunning, setIsBulkRunning] = useState(false);
+  const [isAutoSyncing, setIsAutoSyncing] = useState(false);
   const [statusCounts, setStatusCounts] = useState<Record<OrderStatus, number>>({
     Pending: 0,
     Confirmed: 0,
@@ -291,6 +303,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
   }, [shippingSpeedScope]);
 
   useEffect(() => {
+    setSelectedOrderIds([]);
     fetchLiveOrders();
   }, [activeTab, shippingSpeedScope, currentPage]);
 
@@ -310,6 +323,139 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
 
     return list;
   }, [orders, activeTab, searchQuery, isLiveLoaded]);
+
+  const orderScope = shippingSpeedScope === 'same_day' ? 'ecomm' : 'ecomm';
+  const visibleIds = useMemo(() => filteredOrders.map((o) => o.orderNumber || o.id), [filteredOrders]);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedOrderIds.includes(id));
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedOrderIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedOrderIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleAutoSyncStatuses = async () => {
+    setIsAutoSyncing(true);
+    try {
+      await apiClient.post('/admin/orders/auto-sync-statuses');
+      toast.success('Courier tracking statuses synced');
+      await fetchLiveOrders();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to sync courier statuses');
+    } finally {
+      setIsAutoSyncing(false);
+    }
+  };
+
+  const handleApplyBulkAction = async () => {
+    if (selectedOrderIds.length === 0) {
+      toast.error('Please select at least one order');
+      return;
+    }
+    if (!bulkAction) {
+      toast.error('Please choose a bulk action');
+      return;
+    }
+
+    const selectedRows = filteredOrders.filter((o) =>
+      selectedOrderIds.includes(o.orderNumber || o.id)
+    );
+
+    if (bulkAction === 'export_csv') {
+      const headers = ['Order #', 'Customer', 'Phone', 'Total (INR)', 'Payment', 'Payment Status', 'Order Status', 'Courier', 'AWB', 'Created At'];
+      const csvRows = [
+        headers.join(','),
+        ...selectedRows.map((o) =>
+          [
+            o.orderNumber,
+            o.customerName,
+            o.customerPhone,
+            o.totalAmount,
+            o.paymentMethod,
+            o.paymentStatus,
+            o.status,
+            o.courier || '',
+            o.awbCode || '',
+            o.createdAt,
+          ]
+            .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+            .join(',')
+        ),
+      ];
+      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `orders-${activeTab.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${selectedRows.length} order(s) to CSV`);
+      return;
+    }
+
+    setIsBulkRunning(true);
+    let successCount = 0;
+    let failCount = 0;
+
+    try {
+      if (bulkAction === 'download_labels') {
+        for (const row of selectedRows) {
+          const targetId = row.orderNumber || row.id;
+          try {
+            const { blob, filename } = await adminShippingLabelApi.downloadLabelFile(targetId, {
+              labelSource: 'custom',
+              storefront: orderScope,
+            });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            successCount += 1;
+          } catch {
+            failCount += 1;
+          }
+        }
+        toast.success(`Downloaded ${successCount} label(s)${failCount ? `, ${failCount} failed` : ''}`);
+      } else if (bulkAction === 'ensure_shipment') {
+        const results = await Promise.allSettled(
+          selectedRows.map((row) => adminOrdersApi.ensureShipment(row.orderNumber || row.id, orderScope))
+        );
+        successCount = results.filter((r) => r.status === 'fulfilled').length;
+        failCount = results.length - successCount;
+        toast.success(`Created ${successCount} shipment(s)${failCount ? `, ${failCount} failed` : ''}`);
+        await fetchLiveOrders();
+      } else {
+        // Bulk fulfillment status update
+        const results = await Promise.allSettled(
+          selectedRows.map((row) =>
+            adminOrdersApi.updateFulfillmentStatus(row.orderNumber || row.id, bulkAction, undefined, orderScope)
+          )
+        );
+        successCount = results.filter((r) => r.status === 'fulfilled').length;
+        failCount = results.length - successCount;
+        toast.success(`Updated ${successCount} order(s)${failCount ? `, ${failCount} failed` : ''}`);
+        setSelectedOrderIds([]);
+        setBulkAction('');
+        await fetchLiveOrders();
+      }
+    } finally {
+      setIsBulkRunning(false);
+    }
+  };
 
 
 
@@ -338,7 +484,17 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+          <button
+            type="button"
+            onClick={handleAutoSyncStatuses}
+            disabled={isAutoSyncing}
+            className="flex items-center gap-1.5 text-xs font-bold text-navy bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+            title="Sync Courier Tracking Statuses"
+          >
+            <Truck className={`w-3.5 h-3.5 text-[#A44101] ${isAutoSyncing ? 'animate-pulse' : ''}`} />
+            <span>{isAutoSyncing ? 'Syncing Couriers...' : 'Sync Couriers'}</span>
+          </button>
           <button
             type="button"
             onClick={fetchLiveOrders}
@@ -357,8 +513,8 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
 
       {/* 2. Controls & Search Toolbar */}
       <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3.5">
-        {/* Search Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Search Bar & Bulk Actions Selector */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -377,6 +533,49 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
                 Clear
               </button>
             )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <span className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border ${
+              selectedOrderIds.length > 0
+                ? 'bg-orange-50 text-[#A44101] border-orange-200'
+                : 'bg-slate-50 text-slate-500 border-slate-200'
+            }`}>
+              {selectedOrderIds.length} selected
+            </span>
+            {selectedOrderIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedOrderIds([])}
+                className="text-xs font-bold text-slate-500 hover:text-navy underline cursor-pointer px-1"
+              >
+                Clear
+              </button>
+            )}
+            <Select value={bulkAction || undefined} onValueChange={setBulkAction}>
+              <SelectTrigger className="w-[210px] h-9 bg-slate-50 font-bold text-navy" aria-label="Bulk Order Actions">
+                <SelectValue placeholder="Bulk Actions..." />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="confirmed">Confirm Selected Orders</SelectItem>
+                <SelectItem value="ready_to_ship">Mark Ready to Ship</SelectItem>
+                <SelectItem value="processing">Mark Processing</SelectItem>
+                <SelectItem value="shipped">Mark Shipped</SelectItem>
+                <SelectItem value="delivered">Mark Delivered</SelectItem>
+                <SelectItem value="cancelled">Cancel Selected Orders</SelectItem>
+                <SelectItem value="ensure_shipment">Create Shipments (Auto Courier)</SelectItem>
+                <SelectItem value="download_labels">Download Shipping Labels</SelectItem>
+                <SelectItem value="export_csv">Export Selected to CSV</SelectItem>
+              </SelectContent>
+            </Select>
+            <button
+              type="button"
+              onClick={handleApplyBulkAction}
+              disabled={selectedOrderIds.length === 0 || !bulkAction || isBulkRunning}
+              className="px-4 py-2 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+            >
+              {isBulkRunning ? 'Applying...' : 'Apply'}
+            </button>
           </div>
         </div>
 
@@ -427,6 +626,15 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/80 text-slate-500 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200/80">
                 <tr>
+                  <th className="py-3.5 pl-4 pr-2 w-10">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAll}
+                      className="rounded border-slate-300 text-[#A44101] focus:ring-[#A44101] cursor-pointer"
+                      aria-label="Select all orders on this page"
+                    />
+                  </th>
                   <th className="py-3.5 px-4">Order #</th>
                   <th className="py-3.5 px-4">Number</th>
                   <th className="py-3.5 px-4">Total</th>
@@ -437,13 +645,30 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredOrders.map((order) => (
+                {filteredOrders.map((order) => {
+                  const rowKey = order.orderNumber || order.id;
+                  const isSelected = selectedOrderIds.includes(rowKey);
+                  return (
                   <tr 
                     key={order.id} 
-                    onClick={() => setSelectedOrderId(order.orderNumber || order.id)}
-                    className="hover:bg-amber-50/30 cursor-pointer transition-colors group"
+                    onClick={() => setSelectedOrderId(rowKey)}
+                    className={`hover:bg-amber-50/30 cursor-pointer transition-colors group ${isSelected ? 'bg-orange-50/40' : ''}`}
                     title="Click to view order details"
                   >
+                    {/* Row Selector Checkbox */}
+                    <td
+                      className="py-3.5 pl-4 pr-2 w-10"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectOne(rowKey)}
+                        className="rounded border-slate-300 text-[#A44101] focus:ring-[#A44101] cursor-pointer"
+                        aria-label={`Select order ${order.orderNumber}`}
+                      />
+                    </td>
+
                     {/* Order Number & Timestamp */}
                     <td className="py-3.5 px-4 font-mono font-bold text-navy">
                       <span className="text-[#A44101] group-hover:underline font-bold text-left block">
@@ -640,7 +865,8 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

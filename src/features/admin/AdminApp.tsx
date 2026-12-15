@@ -21,6 +21,7 @@ import { AdminDropshipperOrdersView } from './components/dropshipper/AdminDropsh
 import { AdminDropshipperPricingView } from './components/dropshipper/AdminDropshipperPricingView';
 import { AdminDropshipperSettingsView } from './components/dropshipper/AdminDropshipperSettingsView';
 import { AdminGiftEnquiriesView } from './components/enquiries/AdminGiftEnquiriesView';
+import { AdminSupportTicketsView } from './components/AdminSupportTicketsView';
 import { AdminSameDayOrdersPanel } from '../sameDayDelivery';
 
 import { refreshAdminAccessToken, clearAdminTokens } from '../../api';
@@ -47,6 +48,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       
       if (path.includes('bulk-inquiries') || path.includes('bulk-inquiry')) return 'bulk-inquiries';
       if (path.includes('gift-customization') || path.includes('gift-custom') || path.includes('custom-gifts')) return 'gift-customization';
+      if (path.includes('support-tickets')) return 'support-tickets';
       if (path.includes('dropshipper-requests')) return 'dropshipper-requests';
       if (path.includes('dropshipper-accounts')) return 'dropshipper-accounts';
       if (path.includes('dropshipper-orders')) return 'dropshipper-orders';
@@ -184,6 +186,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       else if (path.includes('marketing') || path.includes('coupons')) setCurrentTab('marketing');
       else if (path.includes('bulk-inquiries') || path.includes('bulk-inquiry')) setCurrentTab('bulk-inquiries');
       else if (path.includes('gift-customization') || path.includes('gift-custom') || path.includes('custom-gifts')) setCurrentTab('gift-customization');
+      else if (path.includes('support-tickets')) setCurrentTab('support-tickets');
       else if (path.includes('leads')) setCurrentTab('leads');
       else if (path.includes('abandoned') || path.includes('growth')) setCurrentTab('abandoned');
       else if (path.includes('staff')) setCurrentTab('staff');
@@ -330,6 +333,8 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       {currentTab === 'gift-customization' && (
         <AdminGiftEnquiriesView enquiryType="custom" />
       )}
+
+      {currentTab === 'support-tickets' && <AdminSupportTicketsView />}
 
       
       {currentTab === 'dropshipper-requests' && (

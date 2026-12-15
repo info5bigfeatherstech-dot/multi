@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { 
   ArrowLeft, 
-  Mail, 
   Clock, 
   ShieldCheck, 
   Send, 
@@ -103,29 +102,29 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
       mailtoUrl,
     };
 
-    // Dispatch directly to backend email sender (server SMTP to mehtamartmhm@gmail.com)
+    // Save to localStorage for Admin Panel -> Support Tickets (and Customer Leads)
     try {
-      await fetch('/api/support-ticket', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const existingTickets = JSON.parse(localStorage.getItem('abb_support_tickets_v1') || '[]');
+      const nextTickets = [
+        {
           ticketId,
           name: name.trim(),
           phone: phone.trim(),
-          email: email.trim() || null,
-          orderNumber: orderNumber.trim() || null,
+          email: email.trim() || 'N/A',
+          orderNumber: orderNumber.trim() || 'N/A',
           category,
           message: message.trim(),
-        }),
-      });
+          submittedAt,
+          createdAt: new Date().toISOString(),
+          status: 'Open',
+        },
+        ...(Array.isArray(existingTickets) ? existingTickets : []),
+      ];
+      localStorage.setItem('abb_support_tickets_v1', JSON.stringify(nextTickets));
     } catch (err) {
-      console.warn('Backend email ticket dispatch note:', err);
+      console.warn('Could not save support ticket locally', err);
     }
 
-    setSubmittedTicket(ticket);
-    setIsSubmitting(false);
-
-    // Save to localStorage as a customer lead/ticket so admin panel can track it
     try {
       const storedLeads = mockAdminStore.getLeads();
       storedLeads.unshift({
@@ -133,7 +132,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
         name: name.trim(),
         phone: phone.trim(),
         email: email.trim() || `${phone.replace(/\D/g, '')}@customer.in`,
-        interestCategory: `${category} (Desk: ${TARGET_SUPPORT_EMAIL})`,
+        interestCategory: category,
         source: 'Support Form',
         createdAt: new Date().toISOString(),
         status: 'New'
@@ -143,12 +142,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
       console.warn('Could not save lead to mockAdminStore', err);
     }
 
-    // Automatically trigger email dispatch to mehtamartmhm@gmail.com
-    try {
-      window.location.href = mailtoUrl;
-    } catch (err) {
-      console.warn('Mailto link navigation error', err);
-    }
+    setSubmittedTicket(ticket);
+    setIsSubmitting(false);
   };
 
   const faqs = [
@@ -254,7 +249,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
                       Submit a Support Ticket
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                      Messages are sent directly to our official customer care desk at <strong className="text-navy">{TARGET_SUPPORT_EMAIL}</strong>.
+                      Messages are sent directly to our customer care team for quick resolution.
                     </p>
                   </div>
 
@@ -383,16 +378,11 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
                       Ticket #{submittedTicket.ticketId}
                     </h3>
                     <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-md mx-auto">
-                      Thank you, <strong>{submittedTicket.name}</strong>! Your ticket is addressed to{' '}
-                      <strong className="text-[#A44101]">{submittedTicket.targetEmail}</strong>. Our customer executive will review and contact you via WhatsApp ({submittedTicket.phone}) shortly.
+                      Thank you, <strong>{submittedTicket.name}</strong>! Your ticket has been submitted to our admin support team. Our customer executive will review and contact you via WhatsApp ({submittedTicket.phone}) shortly.
                     </p>
                   </div>
 
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-left max-w-md mx-auto space-y-2">
-                    <div className="flex justify-between text-slate-500">
-                      <span>Recipient Email Desk:</span>
-                      <span className="font-bold text-[#A44101]">{submittedTicket.targetEmail}</span>
-                    </div>
                     <div className="flex justify-between text-slate-500">
                       <span>Category:</span>
                       <span className="font-bold text-navy">{submittedTicket.category}</span>
@@ -415,15 +405,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
                     </div>
                   </div>
 
-                  {/* Quick Email Dispatch & Copy Actions */}
+                  {/* Copy Action */}
                   <div className="max-w-md mx-auto flex flex-col sm:flex-row gap-2.5 pt-2">
-                    <a
-                      href={submittedTicket.mailtoUrl}
-                      className="flex-1 py-2.5 px-3 rounded-lg bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Mail className="w-4 h-4" />
-                      <span>Send / Open in Email App</span>
-                    </a>
                     <button
                       type="button"
                       onClick={() => handleCopyTicket(submittedTicket)}

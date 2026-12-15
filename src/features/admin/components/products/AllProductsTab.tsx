@@ -605,7 +605,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50/80 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200">
               <tr>
-                <th className="py-3.5 px-4 w-10 text-center">
+                <th className="py-3.5 pl-4 pr-2 w-9 text-center">
                   <button
                     onClick={handleToggleSelectAll}
                     className="text-slate-400 hover:text-indigo-600 transition-colors"
@@ -622,19 +622,20 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                     )}
                   </button>
                 </th>
-                <th className="py-3.5 px-4">Product</th>
-                <th className="py-3.5 px-4">SKU & Category</th>
-                <th className="py-3.5 px-4 text-center">Stock Level</th>
-                <th className="py-3.5 px-4 text-right">Price</th>
-                <th className="py-3.5 px-4 text-center">Status</th>
-                <th className="py-3.5 px-4 text-center">Featured</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
+                <th className="py-3.5 px-3">Product</th>
+                <th className="py-3.5 px-3">SKU & Category</th>
+                <th className="py-3.5 px-3 text-center">Stock Level</th>
+                <th className="py-3.5 px-3 text-right">Price</th>
+                <th className="py-3.5 px-3 text-center">Status</th>
+                <th className="py-3.5 px-3 text-center">Featured</th>
+                <th className="py-3.5 px-3 text-center">Labels</th>
+                <th className="py-3.5 px-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {paginatedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-500">
+                  <td colSpan={9} className="py-12 text-center text-slate-500">
                     <Package className="w-12 h-12 text-slate-300 mx-auto mb-3" />
                     <p className="text-sm font-semibold text-slate-700">No products found</p>
                     <p className="text-xs text-slate-400 mt-1">Try adjusting your search terms or filters</p>
@@ -676,7 +677,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                       className={`transition-colors ${isSelected ? 'bg-indigo-50/40' : 'hover:bg-slate-50/70'}`}
                     >
                       {/* Checkbox */}
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-3 pl-4 pr-2 text-center">
                         <button
                           onClick={() => dispatch(toggleSelectProduct(product.id))}
                           className="text-slate-400 hover:text-indigo-600 transition-colors"
@@ -690,17 +691,17 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                       </td>
 
                       {/* Product Thumbnail & Title */}
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
+                      <td className="py-3 px-3">
+                        <div className="flex items-center gap-2.5">
                           <img
                             src={displayImage}
                             alt={typeof product.title === 'string' ? product.title : ((product as any).name || 'Product')}
-                            className="w-12 h-12 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0 shadow-sm"
+                            className="w-11 h-11 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0 shadow-sm"
                             onError={(e) => {
                               (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=150&q=80';
                             }}
                           />
-                          <div className="min-w-0 max-w-xs md:max-w-md">
+                          <div className="min-w-0 max-w-[190px] lg:max-w-[230px]">
                             <h3 className="font-semibold text-slate-900 truncate text-xs sm:text-sm hover:text-indigo-600 transition-colors">
                               {typeof product.title === 'string' ? product.title : ((product as any).name || 'Product')}
                             </h3>
@@ -729,7 +730,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                       </td>
 
                       {/* SKU & Category */}
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-3">
                         <div className="font-mono text-xs font-semibold text-slate-700">
                           {product.sku}
                         </div>
@@ -742,7 +743,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                       </td>
 
                       {/* Stock Level */}
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-3 px-3 text-center">
                         <div className="inline-flex flex-col items-center">
                           <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${isOutOfStock
                               ? 'bg-rose-100 text-rose-800'
@@ -761,7 +762,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                       </td>
 
                       {/* Price */}
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-3 text-right">
                         <div className="font-bold text-slate-900 text-xs sm:text-sm">
                           ₹{numCurrentPrice.toLocaleString()}
                         </div>
@@ -778,7 +779,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                       </td>
 
                       {/* Status */}
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-3 px-3 text-center">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold select-none ${
                             product.status === 'Active'
@@ -802,7 +803,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                       </td>
 
                       {/* Featured */}
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-3 px-3 text-center">
                         {Boolean(product.isFeatured || product.tag === 'FEATURED' || product.badges?.includes('Featured')) ? (
                           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A]/60 shadow-2xs select-none">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#D97706]" />
@@ -811,6 +812,45 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                         ) : (
                           <span className="text-xs text-slate-300 font-medium">-</span>
                         )}
+                      </td>
+
+                      {/* Labels */}
+                      <td className="py-3 px-3 text-center">
+                        {(() => {
+                          const rawLabels = [
+                            ...(Array.isArray(product.badges) ? product.badges : []),
+                            ...(Array.isArray((product as any).appliedTags) ? (product as any).appliedTags : []),
+                            ...(Array.isArray((product as any).labels) ? (product as any).labels : []),
+                          ];
+                          const labels = Array.from(
+                            new Set(
+                              rawLabels
+                                .map((b: any) =>
+                                  typeof b === 'object' && b !== null
+                                    ? String(b.name || b.label || b.slug || '').trim()
+                                    : String(b || '').trim()
+                                )
+                                .filter((lbl) => lbl && lbl.toLowerCase() !== 'featured')
+                            )
+                          );
+
+                          if (labels.length === 0) {
+                            return <span className="text-xs text-slate-300 font-medium">-</span>;
+                          }
+
+                          return (
+                            <div className="flex flex-wrap items-center justify-center gap-1">
+                              {labels.map((label, idx) => (
+                                <span
+                                  key={idx}
+                                  className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap"
+                                >
+                                  {label}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Actions */}

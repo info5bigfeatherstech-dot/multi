@@ -1194,12 +1194,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 </p>
               </div>
 
-              <div className="w-24 sm:w-28 flex justify-end">
-                <div className="hidden sm:flex items-center gap-1.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/80 shadow-2xs">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Secure 256-Bit</span>
-                </div>
-              </div>
+              <div className="w-24 sm:w-28 flex justify-end" />
             </div>
 
             {/* Step Wizard Bar (Step 1 ORDER, Step 2 DELIVERY, Step 3 PAYMENT) */}
@@ -1761,7 +1756,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                           <span>
                             {deliveryInfo.message || 'Delivery Serviceable'}
-                            {deliveryInfo.courierName ? ` • ${deliveryInfo.courierName}` : ''}
                             {deliveryInfo.estimatedDays ? ` (${deliveryInfo.estimatedDays} business days)` : ''}
                           </span>
                         </div>
@@ -1894,50 +1888,28 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
                       {/* OPTION 2: Partial Payment — hidden for Same Day */}
                       {!isSameDayCheckout && checkoutSettings.partialPaymentEnabled && (
-                        <label className={`p-4 rounded-xl border-2 flex flex-col gap-3 cursor-pointer transition-all ${paymentMode === 'advance' ? 'border-[#A44101] bg-orange-50/20 shadow-2xs' : 'border-slate-200 hover:border-slate-300'
+                        <label className={`p-4 rounded-xl border-2 flex items-center justify-between cursor-pointer transition-all ${paymentMode === 'advance' ? 'border-[#A44101] bg-orange-50/20 shadow-2xs' : 'border-slate-200 hover:border-slate-300'
                           }`}>
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                              <input
-                                type="radio"
-                                name="paymentMode"
-                                checked={paymentMode === 'advance'}
-                                onChange={() => setPaymentMode('advance')}
-                                className="text-[#A44101] focus:ring-[#A44101] accent-[#A44101]"
-                              />
-                              <div className="flex items-center gap-2">
-                                <CreditCard className="w-5 h-5 text-[#A44101]" />
-                                <span className="text-xs font-bold text-navy">
-                                  Partial Advance ({advancePercent}% Online + Balance on Delivery)
-                                </span>
-                              </div>
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="radio"
+                              name="paymentMode"
+                              checked={paymentMode === 'advance'}
+                              onChange={() => setPaymentMode('advance')}
+                              className="text-[#A44101] focus:ring-[#A44101] accent-[#A44101]"
+                            />
+                            <div className="w-9 h-9 rounded-lg bg-[#A44101]/10 flex items-center justify-center shrink-0">
+                              <CreditCard className="w-5 h-5 text-[#A44101]" />
                             </div>
-                            <span className="text-[10px] font-bold text-navy bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                              Flexible Split
-                            </span>
+                            <div>
+                              <span className="text-xs font-bold text-navy block">
+                                Pay {advancePercent}% Online Now
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                Pay ₹{formatCurrency(advancePayableNow)} now • Balance ₹{formatCurrency(balancePayableOnDelivery)} COD on delivery
+                              </span>
+                            </div>
                           </div>
-
-                          {paymentMode === 'advance' && (
-                            <div className="pl-6 pt-1 text-xs space-y-2">
-                              <div className="grid grid-cols-2 gap-2 p-2.5 rounded-lg bg-white border border-slate-200">
-                                <div>
-                                  <span className="text-[10px] text-slate-500 block">Pay Now via Razorpay ({advancePercent}%):</span>
-                                  <span className="font-extrabold text-[#A44101] text-sm">₹{formatCurrency(advancePayableNow)}</span>
-                                </div>
-                                <div>
-                                  <span className="text-[10px] text-slate-500 block">Balance Due on Delivery ({balancePercent}%):</span>
-                                  <span className="font-extrabold text-navy text-sm">₹{formatCurrency(balancePayableOnDelivery)}</span>
-                                </div>
-                              </div>
-                              <div className="flex items-center justify-between text-[11px] text-slate-500 bg-stone-50 px-2.5 py-1.5 rounded border border-stone-200/60 font-medium">
-                                <span>Calculation: ₹{formatCurrency(advancePayableNow)} + ₹{formatCurrency(balancePayableOnDelivery)}</span>
-                                <span className="font-bold text-navy">= ₹{formatCurrency(displayTotalPayable)} Total</span>
-                              </div>
-                              <p className="text-[11px] text-slate-500">
-                                Locks your order and inventory immediately. Balance collected at delivery.
-                              </p>
-                            </div>
-                          )}
                         </label>
                       )}
 

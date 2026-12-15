@@ -82,7 +82,7 @@ export const CheckoutShippingSpeedCards: React.FC<CheckoutShippingSpeedCardsProp
                   {sameDayOption?.etaLabel || 'Delivered today'}
                 </p>
                 <p className="text-xs font-semibold text-emerald-700 mt-1.5">
-                  FREE · Online payment only
+                  Devlivery charge pay to the rider at delivery
                 </p>
               </div>
             </div>

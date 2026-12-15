@@ -1099,7 +1099,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 </div>
               </div>
 
-              {/* Applicable Coupons & Offers from API */}
+              {/* Applicable Coupons & Offers from API (hidden when out of stock) */}
+              {!isOutOfStock && (
               <div className="rounded-xl border border-amber-200/70 bg-[#FFFDF9] p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
@@ -1210,6 +1211,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   </p>
                 )}
               </div>
+              )}
 
               {/* Quantity & Stock Availability */}
               <div className="flex items-center justify-between gap-4 pt-1">
