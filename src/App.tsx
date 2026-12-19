@@ -266,15 +266,43 @@ export const App: React.FC = () => {
     return urlParams.get("sub") || undefined;
   });
 
-  // Always start at the top on page reload (prevents browser scroll restoration / anchor jumps)
+  // Preserve scroll position on page reload so user stays on the same section
   useEffect(() => {
     if (typeof window === "undefined") return;
     if ("scrollRestoration" in window.history) {
-      window.history.scrollRestoration = "manual";
+      window.history.scrollRestoration = "auto";
     }
-    if (!window.location.hash) {
-      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+
+    const storageKey = `mm_scroll_${window.location.pathname}`;
+    const savedY = sessionStorage.getItem(storageKey);
+    if (savedY && !window.location.hash) {
+      const targetY = Number(savedY);
+      if (Number.isFinite(targetY) && targetY > 0) {
+        const restore = () => window.scrollTo({ top: targetY, left: 0, behavior: "instant" as ScrollBehavior });
+        restore();
+        const t1 = setTimeout(restore, 150);
+        const t2 = setTimeout(restore, 500);
+        return () => {
+          clearTimeout(t1);
+          clearTimeout(t2);
+        };
+      }
     }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleScrollSave = () => {
+      try {
+        sessionStorage.setItem(`mm_scroll_${window.location.pathname}`, String(window.scrollY));
+      } catch {}
+    };
+    window.addEventListener("scroll", handleScrollSave, { passive: true });
+    window.addEventListener("beforeunload", handleScrollSave);
+    return () => {
+      window.removeEventListener("scroll", handleScrollSave);
+      window.removeEventListener("beforeunload", handleScrollSave);
+    };
   }, []);
 
   // Sync with URL pathname for browser history, direct links & clean class/path SPA routing

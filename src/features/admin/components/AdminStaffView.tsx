@@ -16,10 +16,26 @@ import {
   ShieldCheck,
   AlertCircle,
   Loader2,
-  CheckCircle2
+  CheckCircle2,
+  User,
+  Phone,
+  Lock,
+  Briefcase,
+  Eye,
+  EyeOff,
+  ChevronDown,
+  ChevronUp,
+  KeyRound
 } from 'lucide-react';
 import { adminStaffApi } from '../../../api/adminApi';
 import { StaffRole } from '../../../api/types';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../components/ui/select';
 
 export const AdminStaffView: React.FC = () => {
   // Staff list & query states
@@ -49,14 +65,28 @@ export const AdminStaffView: React.FC = () => {
   const [isMyProfileModalOpen, setIsMyProfileModalOpen] = useState(false);
 
   // Form State for Add
-  const [newStaff, setNewStaff] = useState({
+  const [newStaff, setNewStaff] = useState<{
+    name: string;
+    email: string;
+    phone: string;
+    role: StaffRole | '';
+    password: string;
+  }>({
     name: '',
     email: '',
     phone: '',
-    role: 'order_manager' as StaffRole,
+    role: '',
     password: '',
   });
+  const [showNewStaffPassword, setShowNewStaffPassword] = useState(false);
   const [isSubmittingAdd, setIsSubmittingAdd] = useState(false);
+  const [isEditPwOpen, setIsEditPwOpen] = useState(false);
+  const [editOtpSent, setEditOtpSent] = useState(false);
+  const [editOtp, setEditOtp] = useState('');
+  const [editNewPassword, setEditNewPassword] = useState('');
+  const [showEditNewPw, setShowEditNewPw] = useState(false);
+  const [isEditPwSubmitting, setIsEditPwSubmitting] = useState(false);
+  const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
 
   // Lock body scroll and handle Escape key when any modal is open
   useEffect(() => {
@@ -142,7 +172,11 @@ export const AdminStaffView: React.FC = () => {
 
   const handleSubmitAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStaff.name.trim() || !newStaff.email.trim()) return;
+    if (!newStaff.email.trim() || !newStaff.role) return;
+    if (newStaff.password.length < 6) {
+      showToast('Password must be at least 6 characters', 'error');
+      return;
+    }
     if (newStaff.phone.trim() && !isValidStaffPhone(newStaff.phone)) {
       showToast('Please enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +919876543210)', 'error');
       return;
@@ -150,23 +184,28 @@ export const AdminStaffView: React.FC = () => {
 
     setIsSubmittingAdd(true);
     try {
-      await adminStaffApi.createStaff({
-        name: newStaff.name.trim(),
+      const payload: any = {
         email: newStaff.email.trim(),
-        phone: newStaff.phone.replace(/[\s-]/g, '').trim() || undefined,
+        password: newStaff.password,
         role: newStaff.role,
-        password: newStaff.password.trim() || undefined,
-      });
+      };
+      if (newStaff.name.trim()) payload.name = newStaff.name.trim();
+      if (newStaff.phone.replace(/[\s-]/g, '').trim()) {
+        payload.phone = newStaff.phone.replace(/[\s-]/g, '').trim();
+      }
 
-      showToast(`Staff member "${newStaff.name}" created successfully! ✓`);
+      await adminStaffApi.createStaff(payload);
+
+      showToast(`Staff member "${newStaff.name.trim() || newStaff.email.trim()}" created successfully! ✓`);
       setIsAddModalOpen(false);
       setNewStaff({
         name: '',
         email: '',
         phone: '',
-        role: 'order_manager',
+        role: '',
         password: '',
       });
+      setShowNewStaffPassword(false);
       fetchStaff();
     } catch (err: any) {
       showToast(err?.message || 'Failed to create staff member', 'error');
@@ -181,6 +220,11 @@ export const AdminStaffView: React.FC = () => {
       ...staff,
       id: staff.id || staff._id,
     });
+    setIsEditPwOpen(false);
+    setEditOtpSent(false);
+    setEditOtp('');
+    setEditNewPassword('');
+    setShowEditNewPw(false);
   };
 
   const handleSubmitEdit = async (e: React.FormEvent) => {
@@ -191,19 +235,58 @@ export const AdminStaffView: React.FC = () => {
       return;
     }
 
+    setIsSubmittingEdit(true);
     try {
       await adminStaffApi.updateStaff(editingStaff.id, {
         name: editingStaff.name,
+        email: editingStaff.email,
         phone: editingStaff.phone ? editingStaff.phone.replace(/[\s-]/g, '').trim() : editingStaff.phone,
         role: editingStaff.role,
         isActive: editingStaff.isActive,
       });
 
-      showToast(`Updated details for "${editingStaff.name}"! ✓`);
+      showToast(`Updated details for "${editingStaff.name || editingStaff.email}"! ✓`);
       setEditingStaff(null);
       fetchStaff();
     } catch (err: any) {
       showToast(err?.message || 'Failed to update staff member', 'error');
+    } finally {
+      setIsSubmittingEdit(false);
+    }
+  };
+
+  const handleEditInitiateReset = async () => {
+    if (!editingStaff) return;
+    setIsEditPwSubmitting(true);
+    try {
+      await adminStaffApi.initiateStaffReset(editingStaff.id);
+      showToast('OTP sent to your admin email ✓');
+      setEditOtpSent(true);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to send OTP', 'error');
+    } finally {
+      setIsEditPwSubmitting(false);
+    }
+  };
+
+  const handleEditVerifyReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaff || editOtp.length < 6 || editNewPassword.length < 6) return;
+    setIsEditPwSubmitting(true);
+    try {
+      await adminStaffApi.verifyStaffReset(editingStaff.id, {
+        otp: editOtp.trim(),
+        newPassword: editNewPassword.trim(),
+      });
+      showToast(`Password reset successfully for ${editingStaff.name || editingStaff.email}! ✓`);
+      setIsEditPwOpen(false);
+      setEditOtpSent(false);
+      setEditOtp('');
+      setEditNewPassword('');
+    } catch (err: any) {
+      showToast(err?.message || 'Invalid OTP or password requirement not met', 'error');
+    } finally {
+      setIsEditPwSubmitting(false);
     }
   };
 
@@ -691,142 +774,160 @@ export const AdminStaffView: React.FC = () => {
             if (e.target === e.currentTarget) setIsAddModalOpen(false);
           }}
         >
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 my-8 space-y-5 animate-scaleIn max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 my-8 space-y-5 animate-scaleIn max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-[#A44101]/10 text-[#A44101] flex items-center justify-center font-bold">
                   <UserPlus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-navy">Add New Staff Member</h3>
-                  <p className="text-xs text-slate-500">Create an operational account with assigned permissions</p>
+                  <h3 className="text-lg font-bold text-navy">Add New Staff</h3>
+                  <p className="text-xs text-slate-500">Create a new staff account</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-navy p-1"
+                className="text-slate-400 hover:text-navy p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSubmitAddStaff} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Full Name <span className="text-rose-500">*</span>
-                  </label>
+              {/* Full Name */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Full Name <span className="text-slate-400 font-normal">(optional)</span>
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
-                    required
                     value={newStaff.name}
                     onChange={(e) => setNewStaff({ ...newStaff, name: e.target.value })}
-                    placeholder="e.g. Neha Verma"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
+                    placeholder="Priya Sharma"
+                    className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
                   />
                 </div>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Work Email <span className="text-rose-500">*</span>
-                  </label>
+              {/* Email Address */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Email Address
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="email"
                     required
                     value={newStaff.email}
                     onChange={(e) => setNewStaff({ ...newStaff, email: e.target.value })}
-                    placeholder="neha.verma@apexstore.in"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
+                    placeholder="priya@company.com"
+                    className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
                   />
                 </div>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Mobile Phone</label>
+              {/* Phone Number */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Phone Number <span className="text-slate-400 font-normal">(optional)</span>
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="tel"
                     inputMode="numeric"
                     value={newStaff.phone}
                     onChange={(e) => setNewStaff({ ...newStaff, phone: sanitizePhoneInput(e.target.value) })}
-                    placeholder="9876543210 or +919876543210"
+                    placeholder="9876543210"
                     pattern="(\+91)?[6-9][0-9]{9}"
-                    title="Enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +919876543210)"
+                    title="Enter a valid 10-digit Indian mobile number (e.g. 9876543210)"
                     maxLength={13}
-                    className={`w-full px-3.5 py-2 rounded-xl border text-xs bg-white focus:outline-none ${
+                    className={`w-full pl-9 pr-4 py-2.5 rounded-xl border text-xs bg-white focus:outline-none ${
                       newStaff.phone && !isValidStaffPhone(newStaff.phone)
                         ? 'border-rose-400 focus:border-rose-500'
                         : 'border-slate-300 focus:border-[#A44101]'
                     }`}
                   />
-                  {newStaff.phone && !isValidStaffPhone(newStaff.phone) && (
-                    <p className="text-[11px] text-rose-600 font-semibold mt-1">
-                      Enter a valid 10-digit mobile number (e.g. 9876543210)
-                    </p>
-                  )}
                 </div>
+                {newStaff.phone && !isValidStaffPhone(newStaff.phone) && (
+                  <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                    Enter a valid 10-digit mobile number (e.g. 9876543210)
+                  </p>
+                )}
+              </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Initial Password</label>
+              {/* Password */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    type="password"
+                    type={showNewStaffPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
                     value={newStaff.password}
                     onChange={(e) => setNewStaff({ ...newStaff, password: e.target.value })}
-                    placeholder="TempPassword@2026"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
+                    placeholder="Min. 6 characters"
+                    className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewStaffPassword((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#A44101] cursor-pointer"
+                    aria-label={showNewStaffPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showNewStaffPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
-              {/* Role selection */}
+              {/* Position / Role */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Assigned Role</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {(['admin', 'product_manager', 'order_manager', 'marketing_manager', 'inventory_manager', 'packing_viewer'] as StaffRole[]).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => handleRoleChangeForNew(r)}
-                      className={`p-2.5 rounded-xl text-left border text-xs font-bold transition-all cursor-pointer ${
-                        newStaff.role === r
-                          ? 'border-[#A44101] bg-[#A44101]/10 text-[#A44101] shadow-2xs'
-                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
-                      }`}
-                    >
-                      <span className="capitalize block">{r.replace('_', ' ')}</span>
-                      <span className="text-[10px] text-slate-400 font-normal">
-                        {r === 'admin'
-                          ? 'Full Access'
-                          : r === 'product_manager'
-                          ? 'Catalog Only'
-                          : r === 'order_manager'
-                          ? 'Orders & RTO'
-                          : r === 'marketing_manager'
-                          ? 'Growth & Promos'
-                          : r === 'inventory_manager'
-                          ? 'Stock & Inventory'
-                          : 'Packing & Labels'}
-                      </span>
-                    </button>
-                  ))}
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Position / Role
+                </label>
+                <div className="relative">
+                  <Briefcase className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+                  <Select
+                    value={newStaff.role || undefined}
+                    onValueChange={(val) => handleRoleChangeForNew(val as StaffRole)}
+                  >
+                    <SelectTrigger className="w-full pl-9 pr-3 py-2.5 h-auto rounded-xl border-slate-300 text-xs bg-white">
+                      <SelectValue placeholder="Select position" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="product_manager">Product Manager</SelectItem>
+                      <SelectItem value="order_manager">Order Manager</SelectItem>
+                      <SelectItem value="marketing_manager">Marketing Manager</SelectItem>
+                      <SelectItem value="inventory_manager">Inventory Manager</SelectItem>
+                      <SelectItem value="packing_viewer">Packing Viewer</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
               {/* Form Actions */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <div className="flex items-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmittingAdd}
-                  className="px-6 py-2 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-2 disabled:opacity-60"
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
                 >
                   {isSubmittingAdd ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  <span>{isSubmittingAdd ? 'Creating...' : 'Create Staff Member'}</span>
+                  <span>{isSubmittingAdd ? 'Creating...' : 'Create Staff'}</span>
                 </button>
               </div>
             </form>
@@ -845,110 +946,241 @@ export const AdminStaffView: React.FC = () => {
             if (e.target === e.currentTarget) setEditingStaff(null);
           }}
         >
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 my-8 space-y-5 animate-scaleIn max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 my-8 space-y-5 animate-scaleIn max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center font-bold">
+                <div className="w-8 h-8 rounded-lg bg-[#A44101]/10 text-[#A44101] flex items-center justify-center font-bold">
                   <Edit3 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-navy">Edit Staff Member</h3>
-                  <p className="text-xs text-slate-500">Update roles, contact info, and permission overrides</p>
+                  <h3 className="text-lg font-bold text-navy">Edit Staff Member</h3>
+                  <p className="text-xs text-slate-500">
+                    Update details for {editingStaff.name || editingStaff.email}
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingStaff(null)}
-                className="text-slate-400 hover:text-navy p-1"
+                className="text-slate-400 hover:text-navy p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSubmitEdit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Full Name</label>
+              {/* Full Name */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Full Name</label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     required
-                    value={editingStaff.name}
+                    value={editingStaff.name || ''}
                     onChange={(e) => setEditingStaff({ ...editingStaff, name: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
+                    className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
                   />
                 </div>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
+              {/* Email Address */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Email Address</label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="email"
+                    required
+                    value={editingStaff.email || ''}
+                    onChange={(e) => setEditingStaff({ ...editingStaff, email: e.target.value })}
+                    className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
+                  />
+                </div>
+              </div>
+
+              {/* Phone Number */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Phone Number</label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="tel"
                     inputMode="numeric"
                     value={editingStaff.phone || ''}
                     onChange={(e) => setEditingStaff({ ...editingStaff, phone: sanitizePhoneInput(e.target.value) })}
-                    placeholder="9876543210 or +919876543210"
+                    placeholder="9876543210"
                     pattern="(\+91)?[6-9][0-9]{9}"
-                    title="Enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +919876543210)"
+                    title="Enter a valid 10-digit Indian mobile number (e.g. 9876543210)"
                     maxLength={13}
-                    className={`w-full px-3.5 py-2 rounded-xl border text-xs bg-white focus:outline-none ${
+                    className={`w-full pl-9 pr-4 py-2.5 rounded-xl border text-xs bg-white focus:outline-none ${
                       editingStaff.phone && !isValidStaffPhone(editingStaff.phone)
                         ? 'border-rose-400 focus:border-rose-500'
                         : 'border-slate-300 focus:border-[#A44101]'
                     }`}
                   />
-                  {editingStaff.phone && !isValidStaffPhone(editingStaff.phone) && (
-                    <p className="text-[11px] text-rose-600 font-semibold mt-1">
-                      Enter a valid 10-digit mobile number (e.g. 9876543210)
-                    </p>
-                  )}
                 </div>
+                {editingStaff.phone && !isValidStaffPhone(editingStaff.phone) && (
+                  <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                    Enter a valid 10-digit mobile number (e.g. 9876543210)
+                  </p>
+                )}
+              </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Role</label>
-                  <select
-                    value={editingStaff.role}
-                    onChange={(e) => setEditingStaff({ ...editingStaff, role: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
+              {/* Position / Role */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Position / Role</label>
+                <div className="relative">
+                  <Briefcase className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+                  <Select
+                    value={editingStaff.role || undefined}
+                    onValueChange={(val) => setEditingStaff({ ...editingStaff, role: val })}
                   >
-                    <option value="admin">Super Admin</option>
-                    <option value="product_manager">Product Manager</option>
-                    <option value="order_manager">Order Manager</option>
-                    <option value="marketing_manager">Marketing Manager</option>
-                    <option value="inventory_manager">Inventory Manager</option>
-                    <option value="packing_viewer">Packing Viewer</option>
-                  </select>
-                </div>
-
-                <div className="flex items-center pt-6">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={editingStaff.isActive !== false}
-                      onChange={(e) => setEditingStaff({ ...editingStaff, isActive: e.target.checked })}
-                      className="w-4 h-4 rounded text-navy focus:ring-navy border-slate-300"
-                    />
-                    <span>Account Active (Allowed to log in)</span>
-                  </label>
+                    <SelectTrigger className="w-full pl-9 pr-3 py-2.5 h-auto rounded-xl border-slate-300 text-xs bg-white">
+                      <SelectValue placeholder="Select position" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="product_manager">Product Manager</SelectItem>
+                      <SelectItem value="order_manager">Order Manager</SelectItem>
+                      <SelectItem value="marketing_manager">Marketing Manager</SelectItem>
+                      <SelectItem value="inventory_manager">Inventory Manager</SelectItem>
+                      <SelectItem value="packing_viewer">Packing Viewer</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
+              {/* Status */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">Status</label>
+                <Select
+                  value={editingStaff.isActive !== false ? 'active' : 'inactive'}
+                  onValueChange={(val) => setEditingStaff({ ...editingStaff, isActive: val === 'active' })}
+                >
+                  <SelectTrigger className="w-full px-3.5 py-2.5 h-auto rounded-xl border-slate-300 text-xs bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
               {/* Actions */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <div className="flex items-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setEditingStaff(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 rounded-xl bg-navy hover:bg-navy-light text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-2"
+                  disabled={isSubmittingEdit}
+                  className="flex-1 px-4 py-2.5 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
                 >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Save Changes</span>
+                  {isSubmittingEdit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{isSubmittingEdit ? 'Saving...' : 'Update Staff'}</span>
                 </button>
               </div>
             </form>
+
+            {/* Collapsible Reset Staff Password */}
+            <div className="border-t border-slate-100 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsEditPwOpen((v) => !v)}
+                className="w-full flex items-center justify-between py-2.5 text-xs font-bold text-slate-700 hover:text-[#A44101] transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <KeyRound className="w-4 h-4 text-slate-400" />
+                  <span>Reset Staff Password</span>
+                </span>
+                {isEditPwOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+
+              {isEditPwOpen && (
+                <div className="pt-2 space-y-3">
+                  {!editOtpSent ? (
+                    <div className="space-y-3">
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        An OTP will be sent to <strong>your admin email</strong>. Use it to confirm and set a new password for{' '}
+                        <strong>{editingStaff.name || editingStaff.email}</strong>.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleEditInitiateReset}
+                        disabled={isEditPwSubmitting}
+                        className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-navy hover:bg-navy-light rounded-xl transition-colors disabled:opacity-60 cursor-pointer"
+                      >
+                        {isEditPwSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>{isEditPwSubmitting ? 'Sending OTP...' : 'Send OTP to My Email'}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleEditVerifyReset} className="space-y-3">
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Check your admin email for the 6-digit OTP. It expires in 10 minutes.
+                      </p>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">OTP Code</label>
+                        <input
+                          type="text"
+                          value={editOtp}
+                          onChange={(e) => setEditOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="6-digit OTP"
+                          maxLength={6}
+                          required
+                          className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#A44101] text-xs tracking-[0.3em] font-mono text-center"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">New Password</label>
+                        <div className="relative">
+                          <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type={showEditNewPw ? 'text' : 'password'}
+                            value={editNewPassword}
+                            onChange={(e) => setEditNewPassword(e.target.value)}
+                            placeholder="Min. 6 characters"
+                            minLength={6}
+                            required
+                            className="w-full pl-9 pr-10 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#A44101] text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowEditNewPw((v) => !v)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#A44101] cursor-pointer"
+                          >
+                            {showEditNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={handleEditInitiateReset}
+                          disabled={isEditPwSubmitting}
+                          className="flex-1 px-3 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 cursor-pointer"
+                        >
+                          Resend OTP
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isEditPwSubmitting || editOtp.length < 6}
+                          className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-[#A44101] hover:bg-[#8C3701] rounded-xl disabled:opacity-60 cursor-pointer"
+                        >
+                          {isEditPwSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          <span>{isEditPwSubmitting ? 'Verifying...' : 'Confirm Reset'}</span>
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>,
         document.body

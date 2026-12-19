@@ -42,6 +42,7 @@ export const DealsPage: React.FC<DealsPageProps> = ({
   const [selectedSort, setSelectedSort] = useState<SortOption>('discount');
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(() => new Set(getWishlistIds()));
   const [addedItemIds, setAddedItemIds] = useState<Set<string>>(new Set());
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState<boolean>(false);
 
   useEffect(() => {
     const handleSyncWishlist = () => {
@@ -372,8 +373,8 @@ export const DealsPage: React.FC<DealsPageProps> = ({
 
         {/* Main 2-Column Layout: Left Filter Sidebar + Right Product Grid */}
         <div className="flex flex-col lg:flex-row gap-6 items-start">
-          {/* LEFT SIDEBAR: Price & Department Filters */}
-          <aside className="w-full lg:w-[260px] shrink-0 lg:sticky lg:top-24 space-y-4">
+          {/* LEFT SIDEBAR: Price & Department Filters (Desktop) */}
+          <aside className="hidden lg:block w-[260px] shrink-0 lg:sticky lg:top-24 space-y-4">
             <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-navy">
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[#A44101]" />
@@ -468,47 +469,158 @@ export const DealsPage: React.FC<DealsPageProps> = ({
 
           {/* RIGHT CONTENT: Search + Sort + Grid */}
           <div className="flex-1 min-w-0 w-full space-y-4">
-            {/* Search & Sort Row */}
-            <div className="bg-white rounded-xl p-3.5 border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              {/* Search Input */}
-              <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search deals by product name or keyword..."
-                  className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-[#A44101] bg-slate-50/50"
-                />
-                {searchQuery && (
+            {/* Search & Sort Row + Inline Mobile Filters */}
+            <div className="bg-white rounded-xl p-3.5 border border-slate-200 shadow-2xs space-y-3">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                {/* Search Input */}
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search deals by product name or keyword..."
+                    className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-[#A44101] bg-slate-50/50"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy text-xs font-bold"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                {/* Sort Selection + Mobile Filter Toggle */}
+                <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy text-xs font-bold"
+                    onClick={() => setIsMobileFilterOpen((v) => !v)}
+                    className={`lg:hidden flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                      isMobileFilterOpen
+                        ? 'border-[#A44101] bg-[#A44101]/10 text-[#A44101]'
+                        : 'border-slate-200 bg-white hover:bg-slate-50 text-navy'
+                    }`}
                   >
-                    ✕
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#A44101]" />
+                    <span>Filters</span>
+                    {(selectedCategory !== 'all' || selectedPriceFilter !== 'all') && (
+                      <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#A44101] text-white text-[10px] font-black leading-none">
+                        {(selectedCategory !== 'all' ? 1 : 0) + (selectedPriceFilter !== 'all' ? 1 : 0)}
+                      </span>
+                    )}
                   </button>
-                )}
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500 font-semibold hidden sm:flex items-center gap-1">
+                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Sort by:</span>
+                    </span>
+                    <select
+                      value={selectedSort}
+                      onChange={(e) => setSelectedSort(e.target.value as SortOption)}
+                      className="text-xs font-bold text-navy bg-white border border-slate-200 rounded-lg px-3 py-2 cursor-pointer focus:outline-none focus:border-[#A44101]"
+                    >
+                      <option value="discount">Highest Discount %</option>
+                      <option value="price-low">Price: Low to High</option>
+                      <option value="price-high">Price: High to Low</option>
+                      <option value="rating">Top Customer Rated</option>
+                      <option value="popular">Most Popular</option>
+                    </select>
+                  </div>
+                </div>
               </div>
 
-              {/* Sort Selection */}
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-xs text-slate-500 font-semibold flex items-center gap-1">
-                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Sort by:</span>
-                </span>
-                <select
-                  value={selectedSort}
-                  onChange={(e) => setSelectedSort(e.target.value as SortOption)}
-                  className="text-xs font-bold text-navy bg-white border border-slate-200 rounded-lg px-3 py-2 cursor-pointer focus:outline-none focus:border-[#A44101]"
-                >
-                  <option value="discount">Highest Discount %</option>
-                  <option value="price-low">Price: Low to High</option>
-                  <option value="price-high">Price: High to Low</option>
-                  <option value="rating">Top Customer Rated</option>
-                  <option value="popular">Most Popular</option>
-                </select>
-              </div>
+              {/* Inline Collapsible Mobile Filters (no drawer) */}
+              {isMobileFilterOpen && (
+                <div className="lg:hidden pt-3 border-t border-slate-100 space-y-3">
+                  {/* Price Range */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-navy">
+                        Price Range
+                      </span>
+                      {(selectedCategory !== 'all' || selectedPriceFilter !== 'all' || searchQuery) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCategory('all');
+                            setSelectedPriceFilter('all');
+                            setSearchQuery('');
+                          }}
+                          className="text-[11px] font-bold text-[#A44101] hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reset</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { id: 'all', label: 'All Prices' },
+                        { id: 'under-99', label: 'Under ₹99' },
+                        { id: '100-249', label: '₹99 - ₹249' },
+                        { id: '250-499', label: '₹250 - ₹499' },
+                        { id: '500-above', label: '₹500+' },
+                      ].map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setSelectedPriceFilter(p.id as PriceFilter)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            selectedPriceFilter === p.id
+                              ? 'bg-[#A44101] text-white shadow-2xs'
+                              : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Departments */}
+                  {availableCategories.length > 0 && (
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-navy block">
+                        Departments
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCategory('all')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                            selectedCategory === 'all'
+                              ? 'bg-navy text-white'
+                              : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700'
+                          }`}
+                        >
+                          All ({products.length})
+                        </button>
+                        {availableCategories.map((cat) => {
+                          const count = products.filter((p) => p.category === cat).length;
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => setSelectedCategory(cat)}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                selectedCategory === cat
+                                  ? 'bg-navy text-white'
+                                  : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700'
+                              }`}
+                            >
+                              {cat} ({count})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Results Header */}

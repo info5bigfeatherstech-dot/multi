@@ -135,7 +135,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
     },
     {
       q: 'What is your 7-Day Easy Replacement Guarantee?',
-      a: 'If your product arrives damaged, defective, or missing any parts, send us a short photo/video on WhatsApp (+91 93200 01717) within 7 days of delivery. Our team will verify and dispatch a brand-new replacement at zero extra cost.'
+      a: 'If your product arrives damaged, defective, or missing any parts, email us a short photo/video at support.mehtamartmhm@gmail.com within 7 days of delivery. Our team will verify and dispatch a brand-new replacement at zero extra cost.'
     },
     {
       q: 'Can I pay using Cash On Delivery (COD)?',
@@ -147,7 +147,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
     },
     {
       q: 'How do I place bulk inquiries or custom festive corporate orders?',
-      a: 'For bulk purchases above ₹10,000 or custom festival gifting, reach our dedicated B2B desk directly on WhatsApp at +91 93200 01717 for manufacturer-direct discounts and invoice GST credits.'
+      a: 'For bulk purchases above ₹10,000 or custom festival gifting, reach our dedicated B2B desk directly via email at support.mehtamartmhm@gmail.com for manufacturer-direct discounts and invoice GST credits.'
     }
   ];
 

@@ -546,12 +546,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             persistUserPhone(profile.email, profile.phone);
           } else {
             // Profile has NO phone registered on backend database
-            const persisted = getPersistedUserPhone(profile.email);
-            if (persisted) {
-              setUserPhone(persisted);
-            } else {
-              setUserPhone("");
-            }
+            setUserPhone("");
           }
         }
       })
@@ -2014,10 +2009,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       value={userPhone}
                       readOnly
                       disabled
-                      placeholder="e.g. 9876543210"
+                      placeholder="Not linked on account"
                       maxLength={10}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 text-sm font-medium tracking-wide cursor-not-allowed focus:outline-none"
                     />
+                    {!userPhone && (
+                      <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                        No mobile number is linked to this account on the server yet. Log in via Phone OTP to link your number for Wishlist.
+                      </p>
+                    )}
                   </div>
                 </div>
 

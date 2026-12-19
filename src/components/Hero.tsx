@@ -513,7 +513,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
 
             {/* OfferWaleBaba Style Pill Indicators at Bottom Center */}
             <div
-              className="absolute bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 sm:gap-2 bg-black/70 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-white/20 shadow-lg"
+              className="absolute bottom-2.5 sm:bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 bg-black/35 backdrop-blur-md px-2.5 py-1.5 rounded-full border border-white/15 shadow-sm"
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
             >
@@ -532,8 +532,8 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
                     }}
                     className={`transition-all duration-300 rounded-full focus:outline-none cursor-pointer ${
                       isActive
-                        ? 'w-6 sm:w-8 h-2 sm:h-2.5 bg-[#A44101] shadow-xs'
-                        : 'w-2 sm:w-2.5 h-2 sm:h-2.5 bg-white/60 hover:bg-white'
+                        ? 'w-5 sm:w-6 h-1.5 bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]'
+                        : 'w-1.5 h-1.5 bg-white/45 hover:bg-white/85'
                     }`}
                     aria-label={`Go to slide ${idx + 1}: ${banner.categoryName || banner.title}`}
                     aria-selected={isActive}

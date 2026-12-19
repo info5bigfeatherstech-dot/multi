@@ -150,8 +150,26 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
   const { addToCart } = useCart();
   const [addedItemIds, setAddedItemIds] = useState<{ [key: string]: boolean }>({});
   const shouldReduceMotion = useReducedMotion();
-  const [categoryProductsMap, setCategoryProductsMap] = useState<Record<string, { products: ProductItem[]; total: number }>>({});
-  const [categoryInfoMap, setCategoryInfoMap] = useState<Record<string, { slug?: string; image?: string; description?: string; order?: number }>>({});
+  const [categoryProductsMap, setCategoryProductsMap] = useState<Record<string, { products: ProductItem[]; total: number }>>(() => {
+    try {
+      const cached = sessionStorage.getItem('mm_home_cat_products');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
+  const [categoryInfoMap, setCategoryInfoMap] = useState<Record<string, { slug?: string; image?: string; description?: string; order?: number }>>(() => {
+    try {
+      const cached = sessionStorage.getItem('mm_home_cat_info');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
+  });
 
   const handleAddToCart = (product: ProductItem) => {
     addToCart(product);
@@ -240,10 +258,10 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
     const loadShowcase = async () => {
       const infoMap: Record<string, { slug?: string; image?: string; description?: string; order?: number }> = {};
 
-      try {
-        const list = await storefrontProductsApi.getCategories();
-        if (!isMounted) return;
-        if (Array.isArray(list)) {
+      // Start categories metadata fetch in parallel (don't block product sections on it)
+      const categoriesPromise = storefrontProductsApi.getCategories()
+        .then((list) => {
+          if (!isMounted || !Array.isArray(list)) return;
           const extractApiImage = (c: any): string | undefined => {
             if (!c) return undefined;
             const direct =
@@ -296,52 +314,72 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
           };
 
           list.forEach((c: any) => indexCategory(c));
-          setCategoryInfoMap(infoMap);
-        }
-      } catch (err) {
-        console.warn('Failed to load categories for showcase:', err);
+          setCategoryInfoMap({ ...infoMap });
+          try {
+            sessionStorage.setItem('mm_home_cat_info', JSON.stringify(infoMap));
+          } catch {}
+        })
+        .catch((err) => {
+          console.warn('Failed to load categories for showcase:', err);
+        });
+
+      const fetchSingleCategory = async (def: (typeof CANONICAL_13_CATEGORIES)[number]) => {
+        const catInfo =
+          infoMap[def.id] ||
+          def.slugs.map((s) => infoMap[s] || infoMap[s.toLowerCase()]).find(Boolean) ||
+          infoMap[def.name.toLowerCase()] ||
+          infoMap[def.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')] ||
+          infoMap[def.name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-')];
+
+        const targetSlug = catInfo?.slug || def.slugs[0] || def.id;
+        const res = await storefrontProductsApi.getByCategory(targetSlug, { page: 1, limit: 12 });
+        const rawList = Array.isArray(res?.products)
+          ? res.products
+          : Array.isArray(res?.data?.products)
+          ? res.data.products
+          : Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.items)
+          ? res.items
+          : Array.isArray(res)
+          ? res
+          : [];
+        const mapped = rawList.map(mapBackendProduct).filter(Boolean) as ProductItem[];
+        const total = Number(res?.pagination?.total ?? res?.total ?? res?.data?.total ?? mapped.length);
+        return { defId: def.id, products: mapped, total };
+      };
+
+      // Fetch in progressive batches of 3 so top sections appear immediately without saturating connections
+      const BATCH_SIZE = 3;
+      for (let i = 0; i < CANONICAL_13_CATEGORIES.length; i += BATCH_SIZE) {
+        if (!isMounted) break;
+        const batch = CANONICAL_13_CATEGORIES.slice(i, i + BATCH_SIZE);
+        const results = await Promise.allSettled(batch.map(fetchSingleCategory));
+        if (!isMounted) break;
+
+        setCategoryProductsMap((prev) => {
+          const next = { ...prev };
+          let changed = false;
+          results.forEach((r) => {
+            if (r.status === 'fulfilled' && r.value.products.length > 0) {
+              next[r.value.defId] = {
+                products: r.value.products,
+                total: Math.max(r.value.total, r.value.products.length),
+              };
+              changed = true;
+            }
+          });
+          if (changed) {
+            try {
+              sessionStorage.setItem('mm_home_cat_products', JSON.stringify(next));
+            } catch {}
+            return next;
+          }
+          return prev;
+        });
       }
 
-      // Fetch each category's products directly from GET /products/category/:slug
-      const results = await Promise.allSettled(
-        CANONICAL_13_CATEGORIES.map(async (def) => {
-          const catInfo =
-            infoMap[def.id] ||
-            def.slugs.map((s) => infoMap[s] || infoMap[s.toLowerCase()]).find(Boolean) ||
-            infoMap[def.name.toLowerCase()] ||
-            infoMap[def.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')] ||
-            infoMap[def.name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-')];
-
-          const targetSlug = catInfo?.slug || def.slugs[0] || def.id;
-          const res = await storefrontProductsApi.getByCategory(targetSlug, { page: 1, limit: 25 });
-          const rawList = Array.isArray(res?.products)
-            ? res.products
-            : Array.isArray(res?.data?.products)
-            ? res.data.products
-            : Array.isArray(res?.data)
-            ? res.data
-            : Array.isArray(res?.items)
-            ? res.items
-            : Array.isArray(res)
-            ? res
-            : [];
-          const mapped = rawList.map(mapBackendProduct).filter(Boolean) as ProductItem[];
-          const total = Number(res?.pagination?.total ?? res?.total ?? res?.data?.total ?? mapped.length);
-          return { defId: def.id, products: mapped, total };
-        })
-      );
-
-      if (!isMounted) return;
-      const nextMap: Record<string, { products: ProductItem[]; total: number }> = {};
-      results.forEach((r) => {
-        if (r.status === 'fulfilled' && r.value.products.length > 0) {
-          nextMap[r.value.defId] = {
-            products: r.value.products,
-            total: Math.max(r.value.total, r.value.products.length),
-          };
-        }
-      });
-      setCategoryProductsMap(nextMap);
+      await categoriesPromise;
     };
 
     loadShowcase();
@@ -670,11 +708,11 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
             <button
               type="button"
               onClick={() => scrollOneProduct('left')}
-              className="hidden sm:flex absolute -left-3 sm:-left-5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white hover:bg-[#A44101] text-navy hover:text-white border border-slate-300 shadow-md items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer backdrop-blur-xs"
+              className="hidden sm:flex absolute -left-2.5 sm:-left-3.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white hover:bg-[#A44101] text-navy hover:text-white border border-slate-300 shadow-md items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer backdrop-blur-xs"
               aria-label={`Scroll ${section.name} products left`}
               title="Previous product"
             >
-              <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
+              <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
             </button>
 
             {/* Horizontally Scrollable Products Row */}
@@ -892,11 +930,11 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
             <button
               type="button"
               onClick={() => scrollOneProduct('right')}
-              className="hidden sm:flex absolute -right-3 sm:-right-5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white hover:bg-[#A44101] text-navy hover:text-white border border-slate-300 shadow-md items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer backdrop-blur-xs"
+              className="hidden sm:flex absolute -right-2.5 sm:-right-3.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white hover:bg-[#A44101] text-navy hover:text-white border border-slate-300 shadow-md items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer backdrop-blur-xs"
               aria-label={`Scroll ${section.name} products right`}
               title="Next product"
             >
-              <ChevronRight className="w-5 h-5 stroke-[2.5]" />
+              <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
             </button>
 
           </div>

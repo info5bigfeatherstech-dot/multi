@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from "react";
 import {
   PackageCheck,
   ArrowRight,
@@ -9,11 +9,20 @@ import {
   Upload,
   FileText,
   X,
-} from 'lucide-react';
-import { apiClient, normalizeApiError, loadRazorpayScript } from '../api/client';
+} from "lucide-react";
+import {
+  apiClient,
+  normalizeApiError,
+  loadRazorpayScript,
+} from "../api/client";
 
 const MAX_KYC_FILE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_KYC_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const ALLOWED_KYC_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "application/pdf",
+];
 
 interface BecomeDropshipperPageProps {
   onBackToStore?: () => void;
@@ -29,31 +38,35 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
     years: 1,
   });
   const [showForm, setShowForm] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return window.location.pathname.toLowerCase().includes('/become-dropshipper/apply');
+    if (typeof window !== "undefined") {
+      return window.location.pathname
+        .toLowerCase()
+        .includes("/become-dropshipper/apply");
     }
     return false;
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submittedRequestId, setSubmittedRequestId] = useState<string | null>(null);
+  const [submittedRequestId, setSubmittedRequestId] = useState<string | null>(
+    null,
+  );
 
   // 1. Applicant Details
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [whatsappNumber, setWhatsappNumber] = useState("");
   // 2. Business & Operations
-  const [businessName, setBusinessName] = useState('');
-  const [productCategory, setProductCategory] = useState('');
-  const [monthlyEstimatedPurchase, setMonthlyEstimatedPurchase] = useState('');
-  const [sellingPlaceFrom, setSellingPlaceFrom] = useState('');
-  const [sellingZoneCity, setSellingZoneCity] = useState('');
+  const [businessName, setBusinessName] = useState("");
+  const [productCategory, setProductCategory] = useState("");
+  const [monthlyEstimatedPurchase, setMonthlyEstimatedPurchase] = useState("");
+  const [sellingPlaceFrom, setSellingPlaceFrom] = useState("");
+  const [sellingZoneCity, setSellingZoneCity] = useState("");
   const [haveShop, setHaveShop] = useState(false);
   // 3. Address Verification
-  const [permanentAddress, setPermanentAddress] = useState('');
-  const [businessAddress, setBusinessAddress] = useState('');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [permanentAddress, setPermanentAddress] = useState("");
+  const [businessAddress, setBusinessAddress] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   // 4. Verification Documents (KYC)
   const [idProofFile, setIdProofFile] = useState<File | null>(null);
   const [businessProofFile, setBusinessProofFile] = useState<File | null>(null);
@@ -61,7 +74,7 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
   useEffect(() => {
     let isMounted = true;
     apiClient
-      .get('/dropshipper/auth/subscription-settings')
+      .get("/dropshipper/auth/subscription-settings")
       .then((res) => {
         if (isMounted && res.data?.settings) {
           setSubscriptionInfo({
@@ -81,41 +94,47 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
 
   useEffect(() => {
     const onPop = () => {
-      setShowForm(window.location.pathname.toLowerCase().includes('/become-dropshipper/apply'));
+      setShowForm(
+        window.location.pathname
+          .toLowerCase()
+          .includes("/become-dropshipper/apply"),
+      );
     };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   const handleOpenForm = () => {
     setSubmitError(null);
     setShowForm(true);
-    if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', '/become-dropshipper/apply');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== "undefined") {
+      window.history.pushState(null, "", "/become-dropshipper/apply");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
   void handleOpenForm;
 
   const handleBackToPlan = () => {
     setShowForm(false);
-    if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', '/become-dropshipper');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== "undefined") {
+      window.history.pushState(null, "", "/become-dropshipper");
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
 
   const handleKycFileSelect = (
     file: File | undefined,
-    setter: React.Dispatch<React.SetStateAction<File | null>>
+    setter: React.Dispatch<React.SetStateAction<File | null>>,
   ) => {
     if (!file) return;
     if (!ALLOWED_KYC_TYPES.includes(file.type)) {
-      setSubmitError('Only JPG, PNG, WEBP, or PDF files are allowed for KYC documents.');
+      setSubmitError(
+        "Only JPG, PNG, WEBP, or PDF files are allowed for KYC documents.",
+      );
       return;
     }
     if (file.size > MAX_KYC_FILE_BYTES) {
-      setSubmitError('Each KYC document must be 5MB or smaller.');
+      setSubmitError("Each KYC document must be 5MB or smaller.");
       return;
     }
     setSubmitError(null);
@@ -126,15 +145,17 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
     e.preventDefault();
     setSubmitError(null);
 
-    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-    const cleanWhatsapp = whatsappNumber.replace(/\D/g, '').slice(-10);
+    const cleanPhone = phone.replace(/\D/g, "").slice(-10);
+    const cleanWhatsapp = whatsappNumber.replace(/\D/g, "").slice(-10);
     if (
       !fullName.trim() ||
       !email.trim() ||
       cleanPhone.length !== 10 ||
       cleanWhatsapp.length !== 10
     ) {
-      setSubmitError('Please enter your full legal name, valid email, and 10-digit Mobile & WhatsApp numbers.');
+      setSubmitError(
+        "Please enter your full legal name, valid email, and 10-digit Mobile & WhatsApp numbers.",
+      );
       return;
     }
     if (
@@ -143,20 +164,28 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
       !sellingPlaceFrom.trim() ||
       !sellingZoneCity.trim()
     ) {
-      setSubmitError('Please fill in all required Business & Operations fields.');
+      setSubmitError(
+        "Please fill in all required Business & Operations fields.",
+      );
       return;
     }
-    if (!permanentAddress.trim() || !businessAddress.trim() || !deliveryAddress.trim()) {
-      setSubmitError('Please fill in all three Address Verification fields.');
+    if (
+      !permanentAddress.trim() ||
+      !businessAddress.trim() ||
+      !deliveryAddress.trim()
+    ) {
+      setSubmitError("Please fill in all three Address Verification fields.");
       return;
     }
     if (!idProofFile || !businessProofFile) {
-      setSubmitError('Please upload both ID Proof (Aadhaar / PAN Card) and Business / Address Proof.');
+      setSubmitError(
+        "Please upload both ID Proof (Aadhaar / PAN Card) and Business / Address Proof.",
+      );
       return;
     }
 
     const basePayload = {
-      kind: 'registration' as const,
+      kind: "registration" as const,
       fullName: fullName.trim(),
       email: email.trim(),
       phone: cleanPhone,
@@ -180,49 +209,57 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
         formData.append(key, String(val));
       }
     });
-    formData.append('idProof', idProofFile);
-    formData.append('businessAddressProof', businessProofFile);
+    formData.append("idProof", idProofFile);
+    formData.append("businessAddressProof", businessProofFile);
 
     setIsSubmitting(true);
     try {
-      const startRes = await apiClient.post('/dropshipper/auth/register/start', {
-        fullName: basePayload.fullName,
-        email: basePayload.email,
-        phone: basePayload.phone,
-        whatsappNumber: basePayload.whatsappNumber,
-        businessName: basePayload.businessName,
-        permanentAddress: basePayload.permanentAddress,
-        haveShop: basePayload.haveShop,
-        businessAddress: basePayload.businessAddress,
-        deliveryAddress: basePayload.deliveryAddress,
-        sellingPlaceFrom: basePayload.sellingPlaceFrom,
-        sellingZoneCity: basePayload.sellingZoneCity,
-        productCategory: basePayload.productCategory,
-        monthlyEstimatedPurchase: basePayload.monthlyEstimatedPurchase,
-      });
+      const startRes = await apiClient.post(
+        "/dropshipper/auth/register/start",
+        {
+          fullName: basePayload.fullName,
+          email: basePayload.email,
+          phone: basePayload.phone,
+          whatsappNumber: basePayload.whatsappNumber,
+          businessName: basePayload.businessName,
+          permanentAddress: basePayload.permanentAddress,
+          haveShop: basePayload.haveShop,
+          businessAddress: basePayload.businessAddress,
+          deliveryAddress: basePayload.deliveryAddress,
+          sellingPlaceFrom: basePayload.sellingPlaceFrom,
+          sellingZoneCity: basePayload.sellingZoneCity,
+          productCategory: basePayload.productCategory,
+          monthlyEstimatedPurchase: basePayload.monthlyEstimatedPurchase,
+        },
+      );
 
       if (startRes.data?.alreadyPaid && startRes.data?.requestId) {
         setSubmittedRequestId(String(startRes.data.requestId));
         return;
       }
 
-      const payRes = await apiClient.post('/dropshipper/auth/register/create-payment', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const payRes = await apiClient.post(
+        "/dropshipper/auth/register/create-payment",
+        formData,
+        {
+          headers: { "Content-Type": "multipart/form-data" },
+        },
+      );
       const payData = payRes.data || {};
-      const requestId = String(payData.requestId || payData.request?.id || '');
+      const requestId = String(payData.requestId || payData.request?.id || "");
       const keyId = payData.razorpay?.keyId || payData.razorpayKeyId;
       const orderId = payData.razorpay?.orderId || payData.razorpayOrder?.id;
       const amount = payData.razorpay?.amount || payData.razorpayOrder?.amount;
-      const currency = payData.razorpay?.currency || payData.razorpayOrder?.currency || 'INR';
+      const currency =
+        payData.razorpay?.currency || payData.razorpayOrder?.currency || "INR";
 
       if (!requestId || !keyId || !orderId) {
-        throw new Error('Payment order configuration missing from server');
+        throw new Error("Payment order configuration missing from server");
       }
 
       const loaded = await loadRazorpayScript();
       if (!loaded || !(window as any).Razorpay) {
-        throw new Error('Could not load Razorpay Checkout script');
+        throw new Error("Could not load Razorpay Checkout script");
       }
 
       const verified = await new Promise<any>((resolve, reject) => {
@@ -230,8 +267,8 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
           key: keyId,
           amount,
           currency,
-          name: 'Mehta Mart Dropship',
-          description: 'Dropshipper registration payment',
+          name: "Mehta Mart Dropship",
+          description: "Dropshipper registration payment",
           order_id: orderId,
           prefill: {
             name: basePayload.fullName,
@@ -244,28 +281,37 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
             razorpay_signature: string;
           }) => {
             try {
-              const verifyRes = await apiClient.post('/dropshipper/auth/register/verify-payment', {
-                requestId,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-              });
+              const verifyRes = await apiClient.post(
+                "/dropshipper/auth/register/verify-payment",
+                {
+                  requestId,
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                },
+              );
               resolve(verifyRes.data);
             } catch (verifyErr) {
               reject(verifyErr);
             }
           },
           modal: {
-            ondismiss: () => reject(new Error('Payment window closed before verification')),
+            ondismiss: () =>
+              reject(new Error("Payment window closed before verification")),
           },
         });
         rzp.open();
       });
 
-      const createdId = verified?.request?.id || verified?.requestId || requestId;
+      const createdId =
+        verified?.request?.id || verified?.requestId || requestId;
       setSubmittedRequestId(String(createdId));
     } catch (err: any) {
-      setSubmitError(normalizeApiError(err) || err?.message || 'Could not submit dropshipper application');
+      setSubmitError(
+        normalizeApiError(err) ||
+          err?.message ||
+          "Could not submit dropshipper application",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -276,8 +322,8 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
     if (onBackToStore) {
       onBackToStore();
     } else {
-      window.history.pushState(null, '', '/');
-      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.history.pushState(null, "", "/");
+      window.dispatchEvent(new PopStateEvent("popstate"));
     }
   };
 
@@ -286,8 +332,8 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
     if (onGoToContact) {
       onGoToContact();
     } else {
-      window.history.pushState(null, '', '/contact');
-      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.history.pushState(null, "", "/contact");
+      window.dispatchEvent(new PopStateEvent("popstate"));
     }
   };
 
@@ -323,7 +369,12 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                     Your Dropshipper Request Has Been Sent!
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-md mx-auto">
-                    Reference ID: <strong className="font-mono text-navy">{submittedRequestId}</strong>. Our admin team will review your details in the Dropshipper KYC Requests panel and contact you shortly.
+                    Reference ID:{" "}
+                    <strong className="font-mono text-navy">
+                      {submittedRequestId}
+                    </strong>
+                    . Our admin team will review your details in the Dropshipper
+                    KYC Requests panel and contact you shortly.
                   </p>
                 </div>
                 <button
@@ -349,7 +400,9 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       1
                     </span>
                     <div>
-                      <h2 className="text-sm sm:text-base font-black text-navy">Applicant Details</h2>
+                      <h2 className="text-sm sm:text-base font-black text-navy">
+                        Applicant Details
+                      </h2>
                       <p className="text-xs text-slate-500">
                         Primary contact person and authorization credentials
                       </p>
@@ -358,7 +411,9 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-bold text-navy mb-1">Full Legal Name *</label>
+                      <label className="block text-xs font-bold text-navy mb-1">
+                        Full Legal Name *
+                      </label>
                       <input
                         type="text"
                         required
@@ -369,7 +424,9 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-navy mb-1">Email Address *</label>
+                      <label className="block text-xs font-bold text-navy mb-1">
+                        Email Address *
+                      </label>
                       <input
                         type="email"
                         required
@@ -380,7 +437,9 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-navy mb-1">Mobile Number (10 digits) *</label>
+                      <label className="block text-xs font-bold text-navy mb-1">
+                        Mobile Number (10 digits) *
+                      </label>
                       <input
                         type="tel"
                         required
@@ -391,7 +450,9 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-navy mb-1">WhatsApp Number (10 digits) *</label>
+                      <label className="block text-xs font-bold text-navy mb-1">
+                        WhatsApp Number (10 digits) *
+                      </label>
                       <input
                         type="tel"
                         required
@@ -411,9 +472,12 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       2
                     </span>
                     <div>
-                      <h2 className="text-sm sm:text-base font-black text-navy">Business &amp; Operations</h2>
+                      <h2 className="text-sm sm:text-base font-black text-navy">
+                        Business &amp; Operations
+                      </h2>
                       <p className="text-xs text-slate-500">
-                        Your store channels, categories, and monthly sourcing projections
+                        Your store channels, categories, and monthly sourcing
+                        projections
                       </p>
                     </div>
                   </div>
@@ -432,7 +496,9 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-navy mb-1">Target Jewelry Category *</label>
+                      <label className="block text-xs font-bold text-navy mb-1">
+                        Target Jewelry Category *
+                      </label>
                       <input
                         type="text"
                         required
@@ -443,13 +509,17 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-navy mb-1">Monthly Estimated Purchase (₹) *</label>
+                      <label className="block text-xs font-bold text-navy mb-1">
+                        Monthly Estimated Purchase (₹) *
+                      </label>
                       <input
                         type="number"
                         required
                         min="0"
                         value={monthlyEstimatedPurchase}
-                        onChange={(e) => setMonthlyEstimatedPurchase(e.target.value)}
+                        onChange={(e) =>
+                          setMonthlyEstimatedPurchase(e.target.value)
+                        }
                         placeholder="e.g. 50000"
                         className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-xs sm:text-sm text-navy focus:border-[#A44101] focus:outline-none"
                       />
@@ -468,7 +538,9 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-navy mb-1">Target Selling Zone / City *</label>
+                      <label className="block text-xs font-bold text-navy mb-1">
+                        Target Selling Zone / City *
+                      </label>
                       <input
                         type="text"
                         required
@@ -492,7 +564,8 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                         I operate a physical retail shop or showroom
                       </span>
                       <span className="block text-[11px] text-slate-500">
-                        Check this if you have an offline showroom, boutique, or commercial retail outlet.
+                        Check this if you have an offline showroom, boutique, or
+                        commercial retail outlet.
                       </span>
                     </div>
                   </label>
@@ -505,9 +578,12 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       3
                     </span>
                     <div>
-                      <h2 className="text-sm sm:text-base font-black text-navy">Address Verification</h2>
+                      <h2 className="text-sm sm:text-base font-black text-navy">
+                        Address Verification
+                      </h2>
                       <p className="text-xs text-slate-500">
-                        Locations for supplier verification, invoices, and sample deliveries
+                        Locations for supplier verification, invoices, and
+                        sample deliveries
                       </p>
                     </div>
                   </div>
@@ -562,9 +638,12 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       4
                     </span>
                     <div>
-                      <h2 className="text-sm sm:text-base font-black text-navy">Verification Documents (KYC)</h2>
+                      <h2 className="text-sm sm:text-base font-black text-navy">
+                        Verification Documents (KYC)
+                      </h2>
                       <p className="text-xs text-slate-500">
-                        Upload government-issued identification &amp; proof of address (JPG, PNG, PDF up to 5MB)
+                        Upload government-issued identification &amp; proof of
+                        address (JPG, PNG, PDF up to 5MB)
                       </p>
                     </div>
                   </div>
@@ -572,7 +651,9 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* ID Proof */}
                     <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 space-y-2">
-                      <div className="text-xs font-bold text-navy">ID Proof (Aadhaar / PAN Card) *</div>
+                      <div className="text-xs font-bold text-navy">
+                        ID Proof (Aadhaar / PAN Card) *
+                      </div>
                       {idProofFile ? (
                         <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs">
                           <span className="inline-flex items-center gap-1.5 text-navy font-semibold truncate">
@@ -591,12 +672,21 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       ) : (
                         <label className="flex flex-col items-center justify-center py-4 px-3 rounded-lg bg-white border border-slate-200 hover:border-[#A44101] cursor-pointer transition-colors text-center">
                           <Upload className="w-5 h-5 text-[#A44101] mb-1.5" />
-                          <span className="text-xs font-bold text-navy">Upload Aadhaar or PAN Card</span>
-                          <span className="text-[11px] text-slate-400 mt-0.5">JPG, PNG, WEBP or PDF (Max 5MB)</span>
+                          <span className="text-xs font-bold text-navy">
+                            Upload Aadhaar or PAN Card
+                          </span>
+                          <span className="text-[11px] text-slate-400 mt-0.5">
+                            JPG, PNG, WEBP or PDF (Max 5MB)
+                          </span>
                           <input
                             type="file"
                             accept=".jpg,.jpeg,.png,.webp,.pdf"
-                            onChange={(e) => handleKycFileSelect(e.target.files?.[0], setIdProofFile)}
+                            onChange={(e) =>
+                              handleKycFileSelect(
+                                e.target.files?.[0],
+                                setIdProofFile,
+                              )
+                            }
                             className="hidden"
                           />
                         </label>
@@ -605,12 +695,16 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
 
                     {/* Business / Address Proof */}
                     <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 space-y-2">
-                      <div className="text-xs font-bold text-navy">Business / Address Proof (GST / Utility Bill) *</div>
+                      <div className="text-xs font-bold text-navy">
+                        Business / Address Proof (GST / Utility Bill) *
+                      </div>
                       {businessProofFile ? (
                         <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs">
                           <span className="inline-flex items-center gap-1.5 text-navy font-semibold truncate">
                             <FileText className="w-3.5 h-3.5 text-[#A44101] shrink-0" />
-                            <span className="truncate">{businessProofFile.name}</span>
+                            <span className="truncate">
+                              {businessProofFile.name}
+                            </span>
                           </span>
                           <button
                             type="button"
@@ -624,12 +718,21 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
                       ) : (
                         <label className="flex flex-col items-center justify-center py-4 px-3 rounded-lg bg-white border border-slate-200 hover:border-[#A44101] cursor-pointer transition-colors text-center">
                           <Upload className="w-5 h-5 text-[#A44101] mb-1.5" />
-                          <span className="text-xs font-bold text-navy">Upload GST, Bill or Rent Agreement</span>
-                          <span className="text-[11px] text-slate-400 mt-0.5">JPG, PNG, WEBP or PDF (Max 5MB)</span>
+                          <span className="text-xs font-bold text-navy">
+                            Upload GST, Bill or Rent Agreement
+                          </span>
+                          <span className="text-[11px] text-slate-400 mt-0.5">
+                            JPG, PNG, WEBP or PDF (Max 5MB)
+                          </span>
                           <input
                             type="file"
                             accept=".jpg,.jpeg,.png,.webp,.pdf"
-                            onChange={(e) => handleKycFileSelect(e.target.files?.[0], setBusinessProofFile)}
+                            onChange={(e) =>
+                              handleKycFileSelect(
+                                e.target.files?.[0],
+                                setBusinessProofFile,
+                              )
+                            }
                             className="hidden"
                           />
                         </label>
@@ -679,7 +782,9 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
           </h1>
 
           <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-md mx-auto mb-6">
-            We are putting the final touches on our B2B partner portal. Soon you can resell our trending catalog with zero inventory risk and direct Pan-India dispatch.
+            We are putting the final touches on our B2B partner portal. Soon you
+            can resell our trending catalog with zero inventory risk and direct
+            Pan-India dispatch.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-2.5 mb-8">

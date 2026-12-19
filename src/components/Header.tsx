@@ -651,7 +651,7 @@ export const Header: React.FC<HeaderProps> = ({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -6, scale: 0.99 }}
           transition={{ duration: 0.15 }}
-          className="absolute top-[calc(100%+8px)] left-0 right-0 bg-white/98 backdrop-blur-xl rounded-2xl shadow-2xl border border-slate-200/90 ring-1 ring-black/5 overflow-hidden z-50 text-slate-800 text-left divide-y divide-slate-100"
+          className="absolute top-[calc(100%+8px)] left-0 right-0 bg-white rounded-2xl shadow-2xl border border-slate-200 ring-1 ring-black/5 overflow-hidden z-[60] text-slate-800 text-left divide-y divide-slate-100"
         >
           {isSearching ? (
             <div className="p-4 space-y-3">
@@ -794,28 +794,6 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
           ) : null}
-
-          {/* Shadcn Command Footer Shortcuts */}
-          <div className="px-4 py-2 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 select-none">
-            <div className="flex items-center gap-3">
-              <span className="hidden sm:inline-flex items-center">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500 shadow-2xs mr-1">↑</kbd>
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500 shadow-2xs mr-1">↓</kbd>
-                navigate
-              </span>
-              <span className="inline-flex items-center">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500 shadow-2xs mr-1">↵</kbd>
-                select
-              </span>
-              <span className="inline-flex items-center">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-500 shadow-2xs mr-1">esc</kbd>
-                close
-              </span>
-            </div>
-            <span className="text-[10px] font-medium text-slate-400">
-              Mehta Mart Instant Search
-            </span>
-          </div>
         </motion.div>
       </AnimatePresence>
     );
@@ -1687,9 +1665,8 @@ export const Header: React.FC<HeaderProps> = ({
 
               {/* Drawer Footer Contact */}
               <div className="p-4 bg-slate-50 border-t border-slate-200 text-xs text-charcoal">
-                <p className="font-bold text-navy mb-1">Direct WhatsApp / Call:</p>
-                <p className="text-[#A44101] font-black">+91 93200 01717</p>
-                <p className="text-slate-600 mt-1">support.mehtamartmhm@gmail.com</p>
+                <p className="font-bold text-navy mb-1">Customer Support Email:</p>
+                <p className="text-[#A44101] font-bold">support.mehtamartmhm@gmail.com</p>
               </div>
             </motion.div>
           </>

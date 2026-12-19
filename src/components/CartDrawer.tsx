@@ -24,6 +24,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onGoToCheckout }) => {
     closeCart, 
     updateQty, 
     removeFromCart, 
+    clearCart,
     totalCount, 
     subtotal, 
     totalSavings 
@@ -262,14 +263,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onGoToCheckout }) => {
                     <ArrowRight className="w-4 h-4 stroke-[2.5]" />
                   </button>
 
-                  {/* View Full Bag Link */}
-                  <div className="text-center pt-0.5">
+                  {/* View Full Bag & Clear Cart Links */}
+                  <div className="flex items-center justify-center gap-5 pt-0.5">
                     <button
                       type="button"
                       onClick={handleCheckoutClick}
                       className="text-xs font-semibold text-stone-800 hover:text-black underline underline-offset-4 decoration-stone-400 hover:decoration-black transition-colors cursor-pointer"
                     >
                       View Full Bag
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <button
+                      type="button"
+                      onClick={clearCart}
+                      className="text-xs font-semibold text-rose-600 hover:text-rose-700 underline underline-offset-4 decoration-rose-300 hover:decoration-rose-600 transition-colors cursor-pointer flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Clear Cart</span>
                     </button>
                   </div>
                 </div>

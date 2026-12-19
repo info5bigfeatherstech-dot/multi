@@ -11,7 +11,6 @@ import {
   X,
   FileText,
   Image as ImageIcon,
-  MessageSquare,
   Copy,
   Check,
   ShieldCheck,
@@ -30,8 +29,6 @@ interface CustomizeGiftPageProps {
   onBackToHome: () => void;
   onGoToCategory?: (categoryId: string) => void;
 }
-
-const CORPORATE_GIFT_PHONE = '9320001717';
 
 const OCCASIONS = [
   'Diwali & Festive Gifting',
@@ -334,16 +331,6 @@ ${submittedData.message ? `Branding Notes: ${submittedData.message}` : ''}`;
     }
   };
 
-  const getWhatsAppUrl = () => {
-    let msg = '';
-    if (submittedData) {
-      msg = `Hello Corporate Gifting Team! I have submitted a Custom Gifting Enquiry (#${submittedData.id}).\n\nName: ${submittedData.name}\nCompany: ${submittedData.organizationName || 'Personal / Event'}\nOccasion: ${submittedData.occasion}\nItem: ${submittedData.giftCategory}\nQuantity: ${submittedData.quantity} pcs\nCity: ${submittedData.city}\nTarget Date: ${submittedData.targetDeliveryDate || 'Flexible'}\n\nPlease share mockups, catalog samples, and wholesale rates. Thank you!`;
-    } else {
-      msg = `Hello Corporate Gifting Team! I am looking for custom logo-printed gifts & bulk hampers. Please share your corporate gift catalog and customization pricing.`;
-    }
-    return `https://wa.me/91${CORPORATE_GIFT_PHONE}?text=${encodeURIComponent(msg)}`;
-  };
-
   return (
     <div className="bg-slate-50 min-h-screen text-charcoal pb-16">
       {/* Hero Header */}
@@ -477,13 +464,10 @@ ${submittedData.message ? `Branding Notes: ${submittedData.message}` : ''}`;
                 {/* Actions */}
                 <div className="mt-6 flex flex-col sm:flex-row items-center gap-3">
                   <a
-                    href={getWhatsAppUrl()}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full sm:flex-1 py-3 px-4 rounded-xl font-bold text-xs sm:text-sm bg-[#25D366] hover:bg-[#20ba5a] text-white flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all"
+                    href="mailto:support.mehtamartmhm@gmail.com"
+                    className="w-full sm:flex-1 py-3 px-4 rounded-xl font-bold text-xs sm:text-sm bg-[#A44101] hover:bg-[#8C3701] text-white flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all"
                   >
-                    <MessageSquare className="w-4 h-4" />
-                    <span>Discuss on WhatsApp</span>
+                    <span>Email: support.mehtamartmhm@gmail.com</span>
                   </a>
 
                   <button
@@ -922,16 +906,13 @@ ${submittedData.message ? `Branding Notes: ${submittedData.message}` : ''}`;
                 Have Urgent Delivery or Custom Hamper Needs?
               </h4>
               <p className="text-xs text-slate-500 mt-1 mb-4">
-                Chat directly with our senior corporate gifting coordinator on WhatsApp.
+                Reach out directly to our corporate gifting coordinator via email.
               </p>
               <a
-                href={getWhatsAppUrl()}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm bg-[#25D366] hover:bg-[#20ba5a] text-white transition-all shadow-sm"
+                href="mailto:support.mehtamartmhm@gmail.com"
+                className="inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl font-bold text-xs sm:text-sm bg-navy hover:bg-navy-light text-white transition-all shadow-sm"
               >
-                <MessageSquare className="w-4 h-4" />
-                <span>Chat on WhatsApp (+91 {CORPORATE_GIFT_PHONE})</span>
+                <span>Email: support.mehtamartmhm@gmail.com</span>
               </a>
             </div>
           </div>

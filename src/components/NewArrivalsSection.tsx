@@ -42,7 +42,16 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
     return map;
   });
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [products, setProducts] = useState<ProductItem[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>(() => {
+    try {
+      const cached = sessionStorage.getItem('mm_home_new_arrivals');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
 
   useEffect(() => {
     const handleSyncWishlist = () => {
@@ -133,7 +142,11 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
           });
 
           if (valid.length > 0) {
-            setProducts(valid.slice(0, 10));
+            const top10 = valid.slice(0, 10);
+            setProducts(top10);
+            try {
+              sessionStorage.setItem('mm_home_new_arrivals', JSON.stringify(top10));
+            } catch {}
           }
         }
       })

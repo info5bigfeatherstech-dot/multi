@@ -1968,8 +1968,8 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
                 <Headphones className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-navy uppercase">24/7 WhatsApp Support</h4>
-                <p className="text-[11px] text-slate-500 mt-0.5">+91 93200 01717 instant assistance</p>
+                <h4 className="text-xs font-bold text-navy uppercase">24/7 Email Support</h4>
+                <p className="text-[11px] text-slate-500 mt-0.5">support.mehtamartmhm@gmail.com</p>
               </div>
             </div>
           </div>

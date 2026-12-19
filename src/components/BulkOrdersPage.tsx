@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Building2,
-  Phone,
   MapPin,
   User,
   Send,
@@ -12,7 +11,6 @@ import {
   BadgePercent,
   Clock,
   Sparkles,
-  MessageSquare,
   ChevronDown,
   Copy,
   Check,
@@ -29,8 +27,6 @@ interface BulkOrdersPageProps {
   onBackToHome: () => void;
   onGoToCategory?: (categoryId: string) => void;
 }
-
-const WHOLESALE_PHONE = '9320001717';
 
 interface SubmittedInquiry {
   inquiryId: string;
@@ -238,16 +234,6 @@ ${submittedInquiry.notes ? `Requirements: ${submittedInquiry.notes}` : ''}`;
     }
   };
 
-  const getWhatsAppMessageUrl = (inquiry?: SubmittedInquiry) => {
-    let msg = '';
-    if (inquiry) {
-      msg = `Hello Mehta Mart Team, I have submitted a Bulk Wholesale Inquiry (ID: ${inquiry.inquiryId}).\n\nName: ${inquiry.fullName}\nShop/Business: ${inquiry.businessName || 'Individual / Reseller'}\nLocation: ${inquiry.cityState}\nEstimated Order: ${inquiry.estimatedOrderValue}\nCategory: ${inquiry.categoryInterest}\n\nPlease share your wholesale catalog and product pricing. Thank you!`;
-    } else {
-      msg = `Hello Mehta Mart Team, I am interested in placing a bulk wholesale order (Min. ₹3,000). Please share your product catalog and wholesale discount price list.`;
-    }
-    return `https://wa.me/91${WHOLESALE_PHONE}?text=${encodeURIComponent(msg)}`;
-  };
-
   const faqs = [
     {
       q: 'What is the minimum bulk order value?',
@@ -398,13 +384,10 @@ ${submittedInquiry.notes ? `Requirements: ${submittedInquiry.notes}` : ''}`;
                 {/* Actions */}
                 <div className="mt-6 flex flex-col sm:flex-row items-center gap-3">
                   <a
-                    href={getWhatsAppMessageUrl(submittedInquiry)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full sm:flex-1 py-3 px-4 rounded-xl font-bold text-xs sm:text-sm bg-[#25D366] hover:bg-[#20ba5a] text-white flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all"
+                    href="mailto:support.mehtamartmhm@gmail.com"
+                    className="w-full sm:flex-1 py-3 px-4 rounded-xl font-bold text-xs sm:text-sm bg-[#A44101] hover:bg-[#8C3701] text-white flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all"
                   >
-                    <MessageSquare className="w-4 h-4" />
-                    <span>Connect on WhatsApp Now</span>
+                    <span>Email: support.mehtamartmhm@gmail.com</span>
                   </a>
 
                   <button
@@ -865,25 +848,15 @@ ${submittedInquiry.notes ? `Requirements: ${submittedInquiry.notes}` : ''}`;
               </div>
               <h4 className="text-sm sm:text-base font-bold">Need Immediate Wholesale Quotation?</h4>
               <p className="text-xs text-slate-300 mt-1">
-                Skip the wait and connect directly with our wholesale desk on WhatsApp or call our team.
+                Skip the wait and connect directly with our wholesale desk via email.
               </p>
 
-              <div className="mt-4 flex flex-col sm:flex-row gap-2.5">
+              <div className="mt-4">
                 <a
-                  href={`https://wa.me/91${WHOLESALE_PHONE}?text=${encodeURIComponent('Hi Mehta Mart, I would like to inquire about wholesale bulk orders.')}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                  href="mailto:support.mehtamartmhm@gmail.com"
+                  className="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors border border-white/20 truncate"
                 >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>WhatsApp Wholesale</span>
-                </a>
-                <a
-                  href={`tel:${WHOLESALE_PHONE}`}
-                  className="flex-1 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors border border-white/20"
-                >
-                  <Phone className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Call: {WHOLESALE_PHONE}</span>
+                  <span className="truncate">support.mehtamartmhm@gmail.com</span>
                 </a>
               </div>
             </div>

@@ -321,7 +321,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
         </div>
 
         {/* Responsive Rectangular Card Grid (4 per row on md+) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 md:gap-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 sm:gap-5 md:gap-6">
           {displayedCategories.map((cat, idx) => (
             <CategoryCard 
               key={cat.id} 
@@ -361,7 +361,7 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: shouldReduceMotion ? 0 : index * 0.04, duration: 0.3 }}
       onClick={onClick}
-      className={`category-card-${category.id} group rounded-none border border-slate-200/80 hover:border-[#A44101]/70 shadow-[0_8px_22px_-6px_rgba(15,23,42,0.28)] hover:shadow-[0_14px_30px_-10px_rgba(164,65,1,0.35)] hover:-translate-y-1 transition-all duration-300 ease-out overflow-hidden flex flex-col cursor-pointer relative aspect-[4/3] ${
+      className={`category-card-${category.id} group rounded-none border border-slate-200/80 hover:border-[#A44101]/70 shadow-[0_16px_38px_-4px_rgba(15,23,42,0.48),0_8px_18px_-4px_rgba(15,23,42,0.28)] hover:shadow-[0_24px_50px_-4px_rgba(164,65,1,0.5),0_12px_24px_-6px_rgba(15,23,42,0.35)] hover:-translate-y-1.5 transition-all duration-300 ease-out overflow-hidden flex flex-col cursor-pointer relative aspect-[4/3] ${
         showImage ? (category.bgColor || 'bg-slate-900') : 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 text-white'
       }`}
       role="button"

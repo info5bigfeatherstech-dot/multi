@@ -80,7 +80,15 @@ export const storefrontAuthApi = {
   getProfile: async () => {
     try {
       const res = await apiClient.get("/auth/me");
-      return res.data?.data || res.data;
+      const userObj = res.data?.user || res.data?.data?.user || res.data?.data || res.data;
+      if (typeof window !== "undefined" && userObj && typeof userObj === "object") {
+        const hasPhone = Boolean(userObj.phone && String(userObj.phone).trim());
+        localStorage.setItem("abb_backend_has_phone", hasPhone ? "true" : "false");
+        if (hasPhone) {
+          wishlistForbidden = false;
+        }
+      }
+      return userObj;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }
@@ -331,19 +339,24 @@ export const storefrontProductsApi = {
   },
   getCategories: (() => {
     let inflight: Promise<any[]> | null = null;
+    let cached: { data: any[]; ts: number } | null = null;
+    const CACHE_TTL_MS = 5 * 60 * 1000;
     return async () => {
+      if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+        return cached.data;
+      }
       if (inflight) return inflight;
       inflight = (async () => {
         try {
           const res = await apiClient.get("/categories/categories");
           const data = res.data?.categories || res.data?.data || res.data || [];
-          return Array.isArray(data) ? data : [];
+          const arr = Array.isArray(data) ? data : [];
+          cached = { data: arr, ts: Date.now() };
+          return arr;
         } catch (err) {
           throw new Error(normalizeApiError(err));
         } finally {
-          setTimeout(() => {
-            inflight = null;
-          }, 2000);
+          inflight = null;
         }
       })();
       return inflight;
@@ -565,7 +578,8 @@ export const storefrontWishlistApi = {
   getWishlist: async () => {
     if (typeof window !== "undefined") {
       const token = localStorage.getItem("user_access_token");
-      if (!token || wishlistForbidden) {
+      const noPhoneOnBackend = localStorage.getItem("abb_backend_has_phone") === "false";
+      if (!token || wishlistForbidden || noPhoneOnBackend) {
         return [];
       }
     }

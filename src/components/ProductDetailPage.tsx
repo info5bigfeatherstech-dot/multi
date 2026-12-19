@@ -14,7 +14,9 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  ArrowLeft
+  ArrowLeft,
+  Minus,
+  Plus
 } from 'lucide-react';
 import { ProductItem } from '../data/storeData';
 import { useCart } from '../context/CartContext';
@@ -101,7 +103,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   onSelectProduct,
   onGoToCheckout,
 }) => {
-  const { addToCart } = useCart();
+  const { cartItems, addToCart, updateQty, removeFromCart } = useCart();
   const [productImages, setProductImages] = useState<string[]>([product.image]);
   const [selectedImage, setSelectedImage] = useState<string>(product.image);
   const [isHoveredGallery, setIsHoveredGallery] = useState<boolean>(false);
@@ -1347,25 +1349,71 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center gap-3 pt-2">
+                <div className="flex items-center gap-2.5 sm:gap-3 pt-2">
                   <button
                     type="button"
                     onClick={handleBuyNow}
-                    className="flex-1 py-3.5 px-6 bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-bold rounded-xl transition-all text-center cursor-pointer shadow-sm active:scale-98"
+                    className="flex-1 h-12 px-4 sm:px-6 bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs sm:text-sm font-bold rounded-xl transition-all flex items-center justify-center whitespace-nowrap cursor-pointer shadow-sm active:scale-98"
                   >
                     Buy Now
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleAddToCart}
-                    className="flex-1 py-3.5 px-6 bg-[#A44101] hover:bg-[#8C3701] text-white text-sm font-bold rounded-xl transition-all text-center cursor-pointer shadow-sm active:scale-98"
-                  >
-                    {isAddedToCart ? 'Added to Cart!' : 'Add to Cart'}
-                  </button>
+                  {(() => {
+                    const pid = String(liveProduct.id || product.id || '');
+                    const fallbackPid = String(product.id || '');
+                    const pslug = String(liveProduct.slug || product.slug || '');
+                    const matchedCart = cartItems.find(
+                      (c) =>
+                        String(c.id) === pid ||
+                        String(c.id) === fallbackPid ||
+                        (c.productId && (String(c.productId) === pid || String(c.productId) === fallbackPid)) ||
+                        (pslug && c.slug === pslug)
+                    );
+                    const cartQty = matchedCart?.qty || 0;
+                    if (matchedCart && cartQty > 0) {
+                      return (
+                        <div className="flex-1 h-12 flex items-center justify-between px-3 sm:px-4 bg-[#A44101] text-white rounded-xl shadow-sm">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (cartQty <= 1) {
+                                removeFromCart(matchedCart.id);
+                              } else {
+                                updateQty(matchedCart.id, -1);
+                              }
+                            }}
+                            className="p-1.5 rounded-lg hover:bg-white/15 active:bg-white/25 transition-colors cursor-pointer"
+                            aria-label="Decrease quantity"
+                          >
+                            <Minus className="w-4 h-4 stroke-[2.5]" />
+                          </button>
+                          <span className="text-sm font-black select-none">
+                            {cartQty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateQty(matchedCart.id, 1)}
+                            className="p-1.5 rounded-lg hover:bg-white/15 active:bg-white/25 transition-colors cursor-pointer"
+                            aria-label="Increase quantity"
+                          >
+                            <Plus className="w-4 h-4 stroke-[2.5]" />
+                          </button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <button
+                        type="button"
+                        onClick={handleAddToCart}
+                        className="flex-1 h-12 px-4 sm:px-6 bg-[#A44101] hover:bg-[#8C3701] text-white text-xs sm:text-sm font-bold rounded-xl transition-all flex items-center justify-center whitespace-nowrap cursor-pointer shadow-sm active:scale-98"
+                      >
+                        {isAddedToCart ? 'Added!' : 'Add to Cart'}
+                      </button>
+                    );
+                  })()}
                   <button
                     type="button"
                     onClick={handleToggleWishlist}
-                    className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
+                    className={`w-12 h-12 shrink-0 rounded-xl border transition-all cursor-pointer flex items-center justify-center ${
                       isWishlisted
                         ? 'border-rose-400 bg-rose-50 text-rose-500'
                         : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-400 hover:text-slate-600'
@@ -1961,13 +2009,57 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </button>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-navy text-xs font-bold rounded-xl border border-slate-300 transition-all active:scale-95 cursor-pointer"
-              >
-                {isAddedToCart ? 'Added!' : 'Add to Cart'}
-              </button>
+              {(() => {
+                const pid = String(liveProduct.id || product.id || '');
+                const fallbackPid = String(product.id || '');
+                const pslug = String(liveProduct.slug || product.slug || '');
+                const matchedCart = cartItems.find(
+                  (c) =>
+                    String(c.id) === pid ||
+                    String(c.id) === fallbackPid ||
+                    (c.productId && (String(c.productId) === pid || String(c.productId) === fallbackPid)) ||
+                    (pslug && c.slug === pslug)
+                );
+                const cartQty = matchedCart?.qty || 0;
+                if (matchedCart && cartQty > 0) {
+                  return (
+                    <div className="flex items-center gap-2 px-2.5 py-1.5 bg-navy text-white rounded-xl border border-navy shadow-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (cartQty <= 1) {
+                            removeFromCart(matchedCart.id);
+                          } else {
+                            updateQty(matchedCart.id, -1);
+                          }
+                        }}
+                        className="p-1 hover:bg-white/15 rounded-md cursor-pointer"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+                      </button>
+                      <span className="text-xs font-black min-w-[16px] text-center select-none">{cartQty}</span>
+                      <button
+                        type="button"
+                        onClick={() => updateQty(matchedCart.id, 1)}
+                        className="p-1 hover:bg-white/15 rounded-md cursor-pointer"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                      </button>
+                    </div>
+                  );
+                }
+                return (
+                  <button
+                    type="button"
+                    onClick={handleAddToCart}
+                    className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-navy text-xs font-bold rounded-xl border border-slate-300 transition-all active:scale-95 cursor-pointer"
+                  >
+                    {isAddedToCart ? 'Added!' : 'Add to Cart'}
+                  </button>
+                );
+              })()}
               <button
                 type="button"
                 onClick={handleBuyNow}
