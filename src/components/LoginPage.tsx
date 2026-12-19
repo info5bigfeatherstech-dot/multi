@@ -262,6 +262,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       }
       setForgotPhone(cleaned);
       setForgotResetToken(token);
+      setForgotNewPassword("");
+      setForgotConfirmPassword("");
+      setShowPassword(false);
+      setShowConfirmPassword(false);
       setForgotStep("reset");
       toast.success("Account verified! Please set your new password.", { position: "top-center" });
     } catch (err: any) {
@@ -570,7 +574,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   </div>
                 </form>
               ) : (
-                <form onSubmit={handleForgotResetPassword} className="space-y-4">
+                <form
+                  key="forgot-reset-form"
+                  onSubmit={handleForgotResetPassword}
+                  autoComplete="off"
+                  className="space-y-4"
+                >
                   <div>
                     <label className="text-xs font-bold text-slate-700 block mb-1.5">
                       New Password
@@ -578,7 +587,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     <div className="relative flex items-center bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-3 focus-within:border-[#A44101] focus-within:ring-3 focus-within:ring-[#A44101]/10 focus-within:bg-white transition-all shadow-2xs">
                       <Lock className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
                       <input
+                        key="forgot-new-password"
+                        name="reset-new-password"
                         type={showPassword ? "text" : "password"}
+                        autoComplete="new-password"
                         required
                         minLength={6}
                         value={forgotNewPassword}
@@ -606,7 +618,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     <div className="relative flex items-center bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-3 focus-within:border-[#A44101] focus-within:ring-3 focus-within:ring-[#A44101]/10 focus-within:bg-white transition-all shadow-2xs">
                       <Lock className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
                       <input
+                        key="forgot-confirm-password"
+                        name="reset-confirm-password"
                         type={showConfirmPassword ? "text" : "password"}
+                        autoComplete="new-password"
                         required
                         minLength={6}
                         value={forgotConfirmPassword}

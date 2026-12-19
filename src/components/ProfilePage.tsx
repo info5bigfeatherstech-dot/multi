@@ -2017,15 +2017,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     <input
                       type="tel"
                       value={userPhone}
-                      onChange={(e) =>
-                        setUserPhone(
-                          e.target.value.replace(/\D/g, "").slice(0, 10),
-                        )
-                      }
+                      readOnly
+                      disabled
                       placeholder="e.g. 9876543210"
                       maxLength={10}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-navy focus:ring-1 focus:ring-navy font-medium tracking-wide"
-                      required
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 text-sm font-medium tracking-wide cursor-not-allowed focus:outline-none"
                     />
                   </div>
                 </div>
