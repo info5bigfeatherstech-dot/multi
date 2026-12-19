@@ -144,6 +144,7 @@ export const BulkOrdersPage: React.FC<BulkOrdersPageProps> = ({ onBackToHome, on
       if (businessCard) {
         formData.append('businessCard', businessCard);
       }
+      formData.append('targetEmail', 'mehtamartmhm13@gmail.com');
 
       // Submit to backend POST /api/gift-enquiries (storefront: ecomm)
       const response = await giftEnquiriesApi.submitEnquiry(formData, 'ecomm');

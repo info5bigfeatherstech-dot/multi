@@ -234,6 +234,7 @@ export const CustomizeGiftPage: React.FC<CustomizeGiftPageProps> = ({ onBackToHo
       referencePhotos.forEach((file) => {
         formData.append('referencePhotos', file);
       });
+      formData.append('targetEmail', 'mehtamartmhm13@gmail.com');
 
       const response = await giftEnquiriesApi.submitEnquiry(formData, 'ecomm');
 

@@ -19,7 +19,7 @@ interface ContactPageProps {
   onGoToOrders?: () => void;
 }
 
-const TARGET_SUPPORT_EMAIL = 'mehtamartmhm@gmail.com';
+const TARGET_SUPPORT_EMAIL = 'mehtamartmhm13@gmail.com';
 
 interface SupportTicket {
   ticketId: string;
@@ -74,7 +74,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
         orderNumber: orderNumber.trim() || undefined,
         category,
         message: message.trim(),
-      });
+        targetEmail: TARGET_SUPPORT_EMAIL,
+      } as any);
       ticketId = created?.ticket?.ticketId;
       if (!ticketId) {
         throw new Error('Support ticket was not created');
