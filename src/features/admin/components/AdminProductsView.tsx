@@ -73,7 +73,7 @@ export const AdminProductsView: React.FC<AdminProductsViewProps> = ({ initialSub
               if (!url) return '';
               if (url.startsWith('/uploads') || url.startsWith('uploads/')) {
                 const clean = url.startsWith('/') ? url : `/${url}`;
-                return `http://localhost:8081${clean}`;
+                return clean;
               }
               return url;
             };

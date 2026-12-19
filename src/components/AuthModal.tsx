@@ -137,30 +137,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       handleSuccessfulAuth(data?.user || data);
     } catch (err: any) {
       const msg = err?.message || "";
-      if (msg && !msg.includes("Network Error") && !msg.includes("500") && !msg.includes("ECONNREFUSED")) {
-        const friendlyError = "Your email or password, either of it is wrong. Please check and try again.";
-        setError(friendlyError);
-        toast.error(friendlyError, { position: "top-center" });
-        setLoading(false);
-        return;
-      }
-      // In offline/demo environment, allow fallback login
-      console.warn("API Login Notice (Offline Fallback enabled):", err?.message);
-      const fallbackToken = "abb_usr_session_" + Date.now();
-      localStorage.setItem("user_access_token", fallbackToken);
-      if (isEmail) {
-        localStorage.setItem("abb_user_profile_email", trimmedId);
-        localStorage.setItem("abb_user_profile_name", trimmedId.split("@")[0]);
-        const existingPhone = getPersistedUserPhone(trimmedId);
-        if (existingPhone) {
-          localStorage.setItem("abb_user_profile_phone", existingPhone);
-        }
-      } else {
-        localStorage.setItem("abb_user_profile_phone", trimmedId);
-        localStorage.setItem("abb_user_profile_name", "Customer");
-        persistUserPhone(trimmedId, trimmedId);
-      }
-      handleSuccessfulAuth({ identifier: trimmedId });
+      const friendlyError =
+        msg && !msg.includes("Network Error") && !msg.includes("ECONNREFUSED")
+          ? "Your email or password, either of it is wrong. Please check and try again."
+          : "Unable to sign in right now. Please try again.";
+      setError(friendlyError);
+      toast.error(friendlyError, { position: "top-center" });
     } finally {
       setLoading(false);
     }
@@ -238,13 +220,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setOtpData({ identifier: targetIdentifier, otp: "" });
       setTab("verify-otp");
     } catch (err: any) {
-      // In offline/demo mode, transition straight to OTP verification
-      console.warn("API Register Notice (Offline Demo Transition to OTP):", err?.message);
-      localStorage.setItem("abb_user_profile_name", regForm.name.trim());
-      localStorage.setItem("abb_user_profile_email", regForm.email.trim());
-      persistUserPhone(regForm.email.trim(), phoneClean);
-      setOtpData({ identifier: phoneClean || regForm.email.trim(), otp: "" });
-      setTab("verify-otp");
+      const msg = err?.message || "Unable to create your account. Please try again.";
+      setError(msg);
+      toast.error(msg, { position: "top-center" });
     } finally {
       setLoading(false);
     }
@@ -272,17 +250,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       }
       handleSuccessfulAuth(user);
     } catch (err: any) {
-      console.warn("API OTP Verify Notice (Offline Fallback enabled):", err?.message);
-      // Fallback auto-login
-      const fallbackToken = "abb_usr_session_" + Date.now();
-      localStorage.setItem("user_access_token", fallbackToken);
-      if (/^[6-9]\d{9}$/.test(otpData.identifier)) {
-        persistUserPhone(otpData.identifier, otpData.identifier);
-      }
-      handleSuccessfulAuth({
-        identifier: otpData.identifier,
-        name: localStorage.getItem("abb_user_profile_name") || "Verified Customer",
-      });
+      const msg = err?.message || "OTP verification failed. Please try again.";
+      setError(msg);
+      toast.error(msg, { position: "top-center" });
     } finally {
       setLoading(false);
     }

@@ -113,20 +113,6 @@ export const PhonePromptModal: React.FC<PhonePromptModalProps> = ({
         return;
       }
 
-      // Offline / dev fallback: preserve seamless local flow if port 8081 is unreachable
-      if (
-        serverMsg.includes('Network Error') ||
-        serverMsg.includes('500') ||
-        serverMsg.includes('ECONNREFUSED') ||
-        serverMsg.includes('Failed to fetch')
-      ) {
-        persistUserPhone(email, phone);
-        window.dispatchEvent(new Event('abb_auth_change'));
-        setLoading(false);
-        onSuccess(phone);
-        return;
-      }
-
       setError(serverMsg || 'Unable to update phone number. Please try again.');
       setLoading(false);
     }

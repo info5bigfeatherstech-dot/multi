@@ -209,7 +209,7 @@ export async function refreshCustomerAccessToken(): Promise<string | null> {
   if (
     !refreshToken &&
     typeof window !== "undefined" &&
-    (window.location.pathname.startsWith("/admin") || window.location.hash.includes("admin"))
+    (window.location.pathname.startsWith("/admin") || window.location.hash.startsWith("#admin"))
   ) {
     return null;
   }
@@ -378,8 +378,7 @@ apiClient.interceptors.request.use(
       url.includes("/categories/admin") ||
       (typeof window !== "undefined" && (
         window.location.pathname.startsWith("/admin") ||
-        window.location.hash.startsWith("#admin") ||
-        window.location.hash.includes("admin")
+        window.location.hash.startsWith("#admin")
       ));
 
     const isDropshipperRoute =
@@ -477,8 +476,7 @@ apiClient.interceptors.response.use(
       url.includes("/categories/admin") ||
       (typeof window !== "undefined" && (
         window.location.pathname.startsWith("/admin") ||
-        window.location.hash.startsWith("#admin") ||
-        window.location.hash.includes("admin")
+        window.location.hash.startsWith("#admin")
       ));
 
     const isDropshipperRoute =

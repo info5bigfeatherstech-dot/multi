@@ -65,24 +65,7 @@ export const GoogleSignInButton: React.FC<GoogleButtonProps> = ({ onSuccess, onE
         window.dispatchEvent(new Event("abb_auth_change"));
         onSuccess(user);
       } catch (err: any) {
-        console.warn("Backend /auth/google unavailable, proceeding with verified Google profile:", err?.message);
-        if (googleProfile) {
-          localStorage.setItem("user_access_token", response.credential);
-          const existingPhone = getPersistedUserPhone(googleProfile.email);
-          if (existingPhone) {
-            localStorage.setItem("abb_user_profile_phone", existingPhone);
-          }
-          window.dispatchEvent(new Event("abb_auth_change"));
-          onSuccess({
-            id: googleProfile.sub,
-            name: googleProfile.name,
-            email: googleProfile.email,
-            picture: googleProfile.picture,
-            phone: existingPhone || undefined,
-          });
-        } else {
-          onError(err.message || "Google authentication failed");
-        }
+        onError(err?.message || "Google authentication failed");
       }
     };
   }, [onSuccess, onError]);

@@ -12,9 +12,14 @@ export interface RequireAuthEventDetail {
 /**
  * Check if the current user is authenticated.
  */
+const looksLikeJwt = (token: string | null): boolean => {
+  if (!token) return false;
+  return token.split('.').length === 3 && !token.startsWith('abb_usr_session_');
+};
+
 export const isAuthenticated = (): boolean => {
   if (typeof window === 'undefined') return false;
-  return Boolean(localStorage.getItem('user_access_token') || localStorage.getItem('user_refresh_token'));
+  return looksLikeJwt(localStorage.getItem('user_access_token')) || looksLikeJwt(localStorage.getItem('user_refresh_token'));
 };
 
 /**

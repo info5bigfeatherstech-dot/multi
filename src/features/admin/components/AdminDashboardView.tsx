@@ -14,7 +14,7 @@ import {
   TrendingUp,
   RefreshCw
 } from 'lucide-react';
-import { mockAdminStore, AdminOrder } from '../mockAdminStore';
+import { AdminOrder } from '../mockAdminStore';
 import { adminOrdersApi, adminAnalyticsApi, adminProductsApi } from '../../../api';
 
 interface AdminDashboardViewProps {
@@ -28,9 +28,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onNavigateToProducts,
   onNavigateToAbandoned,
 }) => {
-  const defaultKpis = mockAdminStore.getDashboardKPIs();
+  const defaultKpis = {
+    totalRevenue: 0,
+    totalOrders: 0,
+    totalCustomers: 0,
+    activeProducts: 0,
+    outOfStockCount: 0,
+    abandonedCartsCount: 0,
+    giftOrders: 0,
+    buckets: { pending: 0, confirmed: 0, processing: 0, shipped: 0, delivered: 0, cancelled: 0 },
+  };
   const [kpis, setKpis] = useState(defaultKpis);
-  const [recentOrders, setRecentOrders] = useState<AdminOrder[]>(mockAdminStore.getOrders().slice(0, 5));
+  const [recentOrders, setRecentOrders] = useState<AdminOrder[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const fetchLiveDashboard = async () => {

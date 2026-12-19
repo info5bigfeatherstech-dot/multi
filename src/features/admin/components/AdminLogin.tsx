@@ -51,6 +51,10 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         identifier: cleanIdentifier,
         password 
       });
+      const accessToken = String(data?.accessToken || localStorage.getItem('admin_access_token') || '');
+      if (!accessToken || accessToken.split('.').length !== 3) {
+        throw new Error('Admin login did not return a valid session');
+      }
       const backendUser = data?.user;
       const user: AdminUser = {
         id: backendUser?.id || backendUser?._id || 'admin_1',
@@ -58,51 +62,11 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         name: backendUser?.name || 'Admin Manager',
         role: (backendUser?.role as any) || 'admin',
       };
-      // Guarantee refresh token exists for session recovery
-      if (!localStorage.getItem('admin_refresh_token')) {
-        localStorage.setItem('admin_refresh_token', `admin_refresh_${Date.now()}_${Math.random().toString(36).slice(2)}`);
-      }
-      mockAdminStore.login(user.email, password);
+      mockAdminStore.login(user.email, password, user);
       setIsLoading(false);
       onLoginSuccess(user);
       return;
     } catch (err: any) {
-      const msg = err?.message || '';
-      const isProxyOrServerDown =
-        msg.includes('500') ||
-        msg.includes('Network Error') ||
-        msg.includes('ECONNREFUSED') ||
-        msg.includes('Failed to fetch') ||
-        msg.includes('status code');
-
-      // If backend server is down/offline/proxy 500, check authorized administrator credentials
-      if (isProxyOrServerDown) {
-        const cleanDigits = cleanIdentifier.replace(/\D/g, '');
-        const isDefaultAdminEmail = cleanIdentifier.toLowerCase() === 'admin@store.com';
-        const isDefaultAdminPhone = cleanDigits === '8580403506' || cleanDigits === '9876543210';
-
-        if (isDefaultAdminEmail || isDefaultAdminPhone) {
-          const mockAccessToken = `admin_jwt_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-          const mockRefreshToken = `admin_refresh_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-          localStorage.setItem('admin_access_token', mockAccessToken);
-          localStorage.setItem('admin_refresh_token', mockRefreshToken);
-          const fallbackUser = mockAdminStore.login(cleanIdentifier, password);
-          setIsLoading(false);
-          onLoginSuccess(fallbackUser);
-          return;
-        }
-
-        const friendlyError = "Your email or password, either of it is wrong. Please check and try again.";
-        setError(friendlyError);
-        toast.error(friendlyError, {
-          duration: 4000,
-          position: 'top-center',
-        });
-        setIsLoading(false);
-        return;
-      }
-
-      // Backend active but returned 401, 403, 400
       const friendlyError = "Your email or password, either of it is wrong. Please check and try again.";
       setError(friendlyError);
       toast.error(friendlyError, {
@@ -203,7 +167,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   type="text"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="admin@store.com or 9876543210"
+                  placeholder="Admin email or 10-digit mobile"
                   autoComplete="username"
                   required
                   className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white text-xs sm:text-sm text-slate-900 font-medium placeholder-slate-400 focus:bg-white focus:border-[#A44101] focus:ring-4 focus:ring-[#A44101]/10 focus:outline-none transition-all"
@@ -217,16 +181,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                 <label className="block text-xs font-bold text-slate-700">
                   Password
                 </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIdentifier('admin@store.com');
-                    setPassword('admin123');
-                  }}
-                  className="text-[11px] font-semibold text-[#A44101] hover:underline cursor-pointer"
-                >
-                  Fill default
-                </button>
+                
               </div>
               <div className="relative group">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors group-focus-within:text-[#A44101]" />

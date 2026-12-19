@@ -10,7 +10,7 @@ import {
   ChevronLeft,
   ChevronRight
 } from 'lucide-react';
-import { mockAdminStore, OrderStatus, AdminOrder } from '../mockAdminStore';
+import { OrderStatus, AdminOrder } from '../mockAdminStore';
 import { adminOrdersApi, apiClient } from '../../../api';
 import { AdminOrderDetailView } from './AdminOrderDetailView';
 import {
@@ -63,8 +63,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [orders, setOrders] = useState<AdminOrder[]>(() => {
-    if (shippingSpeedScope === 'same_day') return [];
-    return mockAdminStore.getOrders();
+    return [];
   });
   const PAGE_SIZE = 20;
   const [isLoading, setIsLoading] = useState(false);
@@ -322,7 +321,9 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
         }
       }
     } catch {
-      // Fallback stays in state
+      setOrders([]);
+      setTotalOrders(0);
+      setTotalPages(1);
     } finally {
       setIsLoading(false);
     }

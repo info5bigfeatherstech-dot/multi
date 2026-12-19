@@ -843,13 +843,17 @@ class MockAdminStoreEngine {
     return this.getCurrentUser() !== null;
   }
 
-  public login(email: string, _password?: string): AdminUser {
+  public login(email: string, _password?: string, profile?: Partial<AdminUser>): AdminUser {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('admin_access_token') : null;
+    if (!token || token.split('.').length !== 3) {
+      throw new Error('Admin login requires a verified backend session');
+    }
     const user: AdminUser = {
-      id: 'usr-admin-01',
-      name: 'Admin Manager',
-      email: email.trim() || 'admin@store.com',
-      role: 'admin',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+      id: profile?.id || 'usr-admin-01',
+      name: profile?.name || 'Admin Manager',
+      email: (profile?.email || email).trim(),
+      role: profile?.role || 'admin',
+      avatar: profile?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
     };
     try {
       localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(user));

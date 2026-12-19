@@ -10,7 +10,7 @@ import {
   ChevronRight,
   RotateCcw
 } from 'lucide-react';
-import { ProductItem, getAllProducts } from '../data/storeData';
+import { ProductItem } from '../data/storeData';
 import { apiClient } from '../api';
 import { useCart } from '../context/CartContext';
 import { getWishlistIds, toggleWishlistItem } from '../utils/wishlistStorage';
@@ -183,15 +183,7 @@ export const DealsPage: React.FC<DealsPageProps> = ({
           console.warn('Could not fetch products from API for deals page:', err);
         }
 
-        // Combine API products with fallback catalog
-        const localCatalog = getAllProducts();
-        const combinedMap = new Map<string, ProductItem>();
-        apiProducts.forEach((p) => combinedMap.set(p.id, p));
-        localCatalog.forEach((p) => {
-          if (!combinedMap.has(p.id)) combinedMap.set(p.id, p);
-        });
-
-        let all = Array.from(combinedMap.values());
+        let all = apiProducts;
 
         // Filter according to dealType
         const type = (dealType || '').toLowerCase();
@@ -224,7 +216,7 @@ export const DealsPage: React.FC<DealsPageProps> = ({
       } catch (e) {
         console.warn('Deals loading error:', e);
         if (isMounted) {
-          setProducts(getAllProducts().slice(0, 20));
+          setProducts([]);
           setIsLoading(false);
         }
       }

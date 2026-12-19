@@ -927,7 +927,10 @@ export const storefrontCheckoutApi = {
     // Determine amount in paise (backend returns paise in razorpayOrder.amount)
     const amountInPaise = razorpayOrder?.amount ?? (amount ? Math.round(amount * 100) : 100);
     const orderCurrency = razorpayOrder?.currency || currency || "INR";
-    const razorpayKey = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || "rzp_test_TJCuQuMjFKMgnW";
+    const razorpayKey = String((import.meta as any).env?.VITE_RAZORPAY_KEY_ID || "").trim();
+    if (!razorpayKey) {
+      throw new Error("Razorpay key is not configured.");
+    }
 
     const options = {
       key: razorpayKey,

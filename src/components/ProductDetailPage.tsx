@@ -16,7 +16,7 @@ import {
   ChevronRight,
   ArrowLeft
 } from 'lucide-react';
-import { ProductItem, getAllProducts } from '../data/storeData';
+import { ProductItem } from '../data/storeData';
 import { useCart } from '../context/CartContext';
 import { isItemInWishlist, toggleWishlistItem } from '../utils/wishlistStorage';
 import { toast } from 'react-hot-toast';
@@ -711,22 +711,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             // Ignore API fallback error
           }
 
-          // Local catalog fallback
-          const all = getAllProducts();
-          const fallback = all
-            .filter((p) => p.id !== product.id && (p.category === product.category || p.currentPrice <= 299))
-            .slice(0, 8);
-          setRelatedProducts(fallback);
+          setRelatedProducts([]);
           setIsLoadingRelated(false);
         }
       } catch (err) {
         console.warn('Error loading related products:', err);
         if (isMounted) {
-          const all = getAllProducts();
-          const fallback = all
-            .filter((p) => p.id !== product.id && (p.category === product.category || p.currentPrice <= 299))
-            .slice(0, 4);
-          setRelatedProducts(fallback);
+          setRelatedProducts([]);
           setIsLoadingRelated(false);
         }
       }

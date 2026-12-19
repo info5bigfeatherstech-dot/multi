@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Ticket,
   Search,
@@ -11,6 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { supportTicketsApi } from '../../../api';
 
 export interface StoredSupportTicket {
   ticketId: string;
@@ -25,45 +26,55 @@ export interface StoredSupportTicket {
   status?: 'Open' | 'In Progress' | 'Resolved';
 }
 
-export const SUPPORT_TICKETS_STORAGE_KEY = 'abb_support_tickets_v1';
-
-const loadTickets = (): StoredSupportTicket[] => {
-  try {
-    const raw = localStorage.getItem(SUPPORT_TICKETS_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
-
 export const AdminSupportTicketsView: React.FC = () => {
-  const [tickets, setTickets] = useState<StoredSupportTicket[]>(loadTickets);
+  const [tickets, setTickets] = useState<StoredSupportTicket[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'Open' | 'In Progress' | 'Resolved'>('all');
+  const [loading, setLoading] = useState(true);
 
-  const persistTickets = (next: StoredSupportTicket[]) => {
-    setTickets(next);
+  const fetchTickets = async (showToast = false) => {
+    setLoading(true);
     try {
-      localStorage.setItem(SUPPORT_TICKETS_STORAGE_KEY, JSON.stringify(next));
-    } catch {}
+      const remote = await supportTicketsApi.listAdmin({
+        status: statusFilter,
+        search: searchQuery.trim() || undefined,
+      });
+      setTickets(remote);
+      if (showToast) toast.success('Support tickets refreshed');
+    } catch (err: any) {
+      setTickets([]);
+      toast.error(err?.message || 'Could not load support tickets');
+    } finally {
+      setLoading(false);
+    }
   };
+
+  useEffect(() => {
+    fetchTickets();
+  }, [statusFilter]);
 
   const handleRefresh = () => {
-    setTickets(loadTickets());
-    toast.success('Support tickets refreshed');
+    fetchTickets(true);
   };
 
-  const handleStatusChange = (ticketId: string, status: 'Open' | 'In Progress' | 'Resolved') => {
-    const next = tickets.map((t) => (t.ticketId === ticketId ? { ...t, status } : t));
-    persistTickets(next);
-    toast.success(`Ticket ${ticketId} marked as ${status}`);
+  const handleStatusChange = async (ticketId: string, status: 'Open' | 'In Progress' | 'Resolved') => {
+    try {
+      await supportTicketsApi.updateStatus(ticketId, status);
+      setTickets((prev) => prev.map((t) => (t.ticketId === ticketId ? { ...t, status } : t)));
+      toast.success(`Ticket ${ticketId} marked as ${status}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not update ticket');
+    }
   };
 
-  const handleDelete = (ticketId: string) => {
-    const next = tickets.filter((t) => t.ticketId !== ticketId);
-    persistTickets(next);
-    toast.success(`Ticket ${ticketId} removed`);
+  const handleDelete = async (ticketId: string) => {
+    try {
+      await supportTicketsApi.remove(ticketId);
+      setTickets((prev) => prev.filter((t) => t.ticketId !== ticketId));
+      toast.success(`Ticket ${ticketId} removed`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not delete ticket');
+    }
   };
 
   const filteredTickets = useMemo(() => {
@@ -102,7 +113,7 @@ export const AdminSupportTicketsView: React.FC = () => {
             <span>Support Tickets</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Customer support inquiries submitted from the Contact Us page.
+            {loading ? 'Loading support tickets...' : 'Customer support inquiries submitted from the Contact Us page.'}
           </p>
         </div>
 

@@ -47,7 +47,8 @@ import {
   getWishlistCount,
   toggleWishlistItem,
 } from "../utils/wishlistStorage";
-import { getAllProducts, ProductItem } from "../data/storeData";
+import { ProductItem } from "../data/storeData";
+import { getCachedProduct } from "../utils/productUtils";
 import toast from "react-hot-toast";
 
 interface ProfilePageProps {
@@ -145,11 +146,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   } = useCart();
 
   // Wishlist State & Live API Sync
-  const [wishlistItems, setWishlistItems] = useState<ProductItem[]>(() => {
-    const allProducts = getAllProducts();
-    const ids = getWishlistIds();
-    return allProducts.filter((p) => ids.includes(String(p.id)));
-  });
+  const [wishlistItems, setWishlistItems] = useState<ProductItem[]>([]);
   const [isLoadingWishlist, setIsLoadingWishlist] = useState<boolean>(false);
   const [wishlistCount, setWishlistCount] = useState<number>(() =>
     getWishlistCount(),
@@ -158,7 +155,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   // Load wishlist from API and fallback to local
   const loadWishlistData = async () => {
     setIsLoadingWishlist(true);
-    const allProducts = getAllProducts();
     const localIds = getWishlistIds();
 
     try {
@@ -227,7 +223,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         const existingIds = new Set(mappedFromApi.map((m) => m.id));
         for (const lid of localIds) {
           if (!existingIds.has(lid)) {
-            const foundLocal = allProducts.find((p) => String(p.id) === lid);
+            const foundLocal = getCachedProduct(lid);
             if (foundLocal) mappedFromApi.push(foundLocal);
           }
         }
@@ -242,9 +238,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
 
     if (localIds.length > 0) {
-      const matched = allProducts.filter((p) =>
-        localIds.includes(String(p.id)),
-      );
+      const matched = localIds
+        .map((id) => getCachedProduct(id))
+        .filter((p): p is ProductItem => Boolean(p));
       setWishlistItems(matched);
       setWishlistCount(matched.length);
     } else {
@@ -259,11 +255,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
     const handleWishlistChange = () => {
       setWishlistCount(getWishlistCount());
-      const allProducts = getAllProducts();
       const localIds = getWishlistIds();
-      const matched = allProducts.filter((p) =>
-        localIds.includes(String(p.id)),
-      );
+      const matched = localIds
+        .map((id) => getCachedProduct(id))
+        .filter((p): p is ProductItem => Boolean(p));
       setWishlistItems(matched);
     };
 

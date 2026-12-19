@@ -35,7 +35,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useCart } from '../context/CartContext';
-import { CATEGORY_SUBCATEGORIES, ProductItem, getAllProducts } from '../data/storeData';
+import { CATEGORY_SUBCATEGORIES, ProductItem } from '../data/storeData';
 import { storefrontProductsApi } from '../api';
 import { getWishlistCount } from '../utils/wishlistStorage';
 import { getProductSlug, isProductActive } from '../utils/productUtils';
@@ -559,47 +559,10 @@ export const Header: React.FC<HeaderProps> = ({
           mappedApiProducts = activeResults.map(mapBackendSearchProduct);
         }
 
-        // Search local product items for supplemental results
-        const qLower = query.toLowerCase();
-        const allLocal = getAllProducts();
-        const localMatches = allLocal.filter((p) => {
-          if (!isProductActive(p)) return false;
-          return (
-            p.title.toLowerCase().includes(qLower) ||
-            p.category.toLowerCase().includes(qLower) ||
-            (p.tag && p.tag.toLowerCase().includes(qLower))
-          );
-        });
-
-        // Merge results avoiding duplicate IDs or titles
-        const seenIds = new Set<string>();
-        const merged: ProductItem[] = [];
-
-        for (const p of mappedApiProducts) {
-          if (!seenIds.has(p.id) && isProductActive(p)) {
-            seenIds.add(p.id);
-            merged.push(p);
-          }
-        }
-
-        for (const p of localMatches) {
-          if (!seenIds.has(p.id) && isProductActive(p) && merged.length < 12) {
-            seenIds.add(p.id);
-            merged.push(p);
-          }
-        }
-
-        setSearchResults(merged);
+        setSearchResults(mappedApiProducts);
       } catch (err) {
-        console.warn('Search API error, using local fallback:', err);
-        const qLower = query.toLowerCase();
-        const localMatches = getAllProducts().filter((p) =>
-          isProductActive(p) && (
-            p.title.toLowerCase().includes(qLower) ||
-            p.category.toLowerCase().includes(qLower)
-          )
-        ).slice(0, 10);
-        setSearchResults(localMatches);
+        console.warn('Search API error:', err);
+        setSearchResults([]);
       } finally {
         setIsSearching(false);
       }

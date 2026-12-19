@@ -1,4 +1,4 @@
-import { ProductItem, getAllProducts, getProductById } from '../data/storeData';
+import { ProductItem } from '../data/storeData';
 import { apiClient } from '../api/client';
 import { storefrontProductsApi } from '../api/storefrontApi';
 
@@ -204,26 +204,7 @@ export const getCachedProduct = (identifier: string): ProductItem | null => {
   const rawClean = identifier.trim().toLowerCase();
   const slugClean = slugify(identifier);
 
-  // 1. Direct ID match in storeData
-  const localDirect = getProductById(identifier) || getProductById(rawClean);
-  if (localDirect && isProductActive(localDirect)) return localDirect;
-
-  // 2. Check all products in catalog
-  const all = getAllProducts();
-  const foundLocal = all.find((p) => {
-    const pSlug = slugify(p.slug || '');
-    const pTitleSlug = slugify(p.title || '');
-    return (
-      p.id?.toLowerCase() === rawClean ||
-      p.id === identifier ||
-      pSlug === slugClean ||
-      pTitleSlug === slugClean ||
-      (pTitleSlug && slugClean && (pTitleSlug.includes(slugClean) || slugClean.includes(pTitleSlug)))
-    );
-  });
-  if (foundLocal && isProductActive(foundLocal)) return foundLocal;
-
-  // 3. Check sessionStorage
+  // Check sessionStorage
   try {
     const specific =
       sessionStorage.getItem(`abb_prod_${slugClean}`) ||

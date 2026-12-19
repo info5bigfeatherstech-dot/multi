@@ -10,19 +10,10 @@ import {
   FileText,
   X,
 } from 'lucide-react';
-import { apiClient, normalizeApiError } from '../api/client';
+import { apiClient, normalizeApiError, loadRazorpayScript } from '../api/client';
 
-const LOCAL_DROPSHIPPER_REQUESTS_KEY = 'abb_local_dropshipper_requests_v1';
 const MAX_KYC_FILE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_KYC_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
-
-const readFileAsDataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Failed to read file'));
-    reader.readAsDataURL(file);
-  });
 
 interface BecomeDropshipperPageProps {
   onBackToStore?: () => void;
@@ -194,57 +185,87 @@ export const BecomeDropshipperPage: React.FC<BecomeDropshipperPageProps> = ({
 
     setIsSubmitting(true);
     try {
-      let res: any;
-      try {
-        res = await apiClient.post('/dropshipper/auth/register', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-      } catch (firstErr: any) {
-        const status = firstErr?.response?.status;
-        if (status === 404) {
-          res = await apiClient.post('/dropshipper/requests', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-          });
-        } else {
-          throw firstErr;
-        }
+      const startRes = await apiClient.post('/dropshipper/auth/register/start', {
+        fullName: basePayload.fullName,
+        email: basePayload.email,
+        phone: basePayload.phone,
+        whatsappNumber: basePayload.whatsappNumber,
+        businessName: basePayload.businessName,
+        permanentAddress: basePayload.permanentAddress,
+        haveShop: basePayload.haveShop,
+        businessAddress: basePayload.businessAddress,
+        deliveryAddress: basePayload.deliveryAddress,
+        sellingPlaceFrom: basePayload.sellingPlaceFrom,
+        sellingZoneCity: basePayload.sellingZoneCity,
+        productCategory: basePayload.productCategory,
+        monthlyEstimatedPurchase: basePayload.monthlyEstimatedPurchase,
+      });
+
+      if (startRes.data?.alreadyPaid && startRes.data?.requestId) {
+        setSubmittedRequestId(String(startRes.data.requestId));
+        return;
       }
 
-      const createdId =
-        res?.data?.request?._id ||
-        res?.data?.data?._id ||
-        res?.data?._id ||
-        `DS-REQ-${Date.now().toString().slice(-6)}`;
+      const payRes = await apiClient.post('/dropshipper/auth/register/create-payment', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const payData = payRes.data || {};
+      const requestId = String(payData.requestId || payData.request?.id || '');
+      const keyId = payData.razorpay?.keyId || payData.razorpayKeyId;
+      const orderId = payData.razorpay?.orderId || payData.razorpayOrder?.id;
+      const amount = payData.razorpay?.amount || payData.razorpayOrder?.amount;
+      const currency = payData.razorpay?.currency || payData.razorpayOrder?.currency || 'INR';
+
+      if (!requestId || !keyId || !orderId) {
+        throw new Error('Payment order configuration missing from server');
+      }
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !(window as any).Razorpay) {
+        throw new Error('Could not load Razorpay Checkout script');
+      }
+
+      const verified = await new Promise<any>((resolve, reject) => {
+        const rzp = new (window as any).Razorpay({
+          key: keyId,
+          amount,
+          currency,
+          name: 'Mehta Mart Dropship',
+          description: 'Dropshipper registration payment',
+          order_id: orderId,
+          prefill: {
+            name: basePayload.fullName,
+            email: basePayload.email,
+            contact: basePayload.phone,
+          },
+          handler: async (response: {
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }) => {
+            try {
+              const verifyRes = await apiClient.post('/dropshipper/auth/register/verify-payment', {
+                requestId,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              });
+              resolve(verifyRes.data);
+            } catch (verifyErr) {
+              reject(verifyErr);
+            }
+          },
+          modal: {
+            ondismiss: () => reject(new Error('Payment window closed before verification')),
+          },
+        });
+        rzp.open();
+      });
+
+      const createdId = verified?.request?.id || verified?.requestId || requestId;
       setSubmittedRequestId(String(createdId));
     } catch (err: any) {
-      const status = err?.response?.status;
-      if (status === 404 || !err?.response) {
-        // Fallback: store locally so Admin Panel -> Dropshippers -> KYC Requests still receives it
-        const fallbackId = `LOCAL-DS-${Date.now().toString().slice(-6)}`;
-        const [idProofUrl, businessAddressProofUrl] = await Promise.all([
-          readFileAsDataUrl(idProofFile).catch(() => ''),
-          readFileAsDataUrl(businessProofFile).catch(() => ''),
-        ]);
-        const localRecord = {
-          _id: fallbackId,
-          id: fallbackId,
-          ...basePayload,
-          idProofUrl,
-          businessAddressProofUrl,
-          adminStatus: 'pending',
-          paymentStatus: 'pending',
-          createdAt: new Date().toISOString(),
-          isLocalFallback: true,
-        };
-        try {
-          const existing = JSON.parse(localStorage.getItem(LOCAL_DROPSHIPPER_REQUESTS_KEY) || '[]');
-          const next = Array.isArray(existing) ? [localRecord, ...existing] : [localRecord];
-          localStorage.setItem(LOCAL_DROPSHIPPER_REQUESTS_KEY, JSON.stringify(next));
-        } catch {}
-        setSubmittedRequestId(fallbackId);
-      } else {
-        setSubmitError(normalizeApiError(err));
-      }
+      setSubmitError(normalizeApiError(err) || err?.message || 'Could not submit dropshipper application');
     } finally {
       setIsSubmitting(false);
     }

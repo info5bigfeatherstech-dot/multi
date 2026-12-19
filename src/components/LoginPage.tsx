@@ -126,31 +126,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       handleSuccessfulAuth(data?.user || data);
     } catch (err: any) {
       const msg = err?.message || "";
-      if (msg && !msg.includes("Network Error") && !msg.includes("500") && !msg.includes("ECONNREFUSED")) {
-        const friendlyError = "Your email or password, either of it is wrong. Please check and try again.";
-        setError(friendlyError);
-        toast.error(friendlyError, { position: "top-center" });
-        setLoading(false);
-        return;
-      }
-
-      // Offline / Demo environment fallback
-      console.warn("API Login Notice (Offline Fallback enabled):", err?.message);
-      const fallbackToken = "abb_usr_session_" + Date.now();
-      localStorage.setItem("user_access_token", fallbackToken);
-      if (isEmail) {
-        localStorage.setItem("abb_user_profile_email", trimmedId);
-        localStorage.setItem("abb_user_profile_name", trimmedId.split("@")[0]);
-        const existingPhone = getPersistedUserPhone(trimmedId);
-        if (existingPhone) {
-          localStorage.setItem("abb_user_profile_phone", existingPhone);
-        }
-      } else {
-        localStorage.setItem("abb_user_profile_phone", trimmedId);
-        localStorage.setItem("abb_user_profile_name", "Customer");
-        persistUserPhone(trimmedId, trimmedId);
-      }
-      handleSuccessfulAuth({ identifier: trimmedId });
+      const friendlyError =
+        msg && !msg.includes("Network Error") && !msg.includes("ECONNREFUSED")
+          ? "Your email or password, either of it is wrong. Please check and try again."
+          : "Unable to sign in right now. Please try again.";
+      setError(friendlyError);
+      toast.error(friendlyError, { position: "top-center" });
     } finally {
       setLoading(false);
     }
@@ -205,27 +186,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
       handleSuccessfulAuth(data?.user || data);
     } catch (err: any) {
-      const msg = err?.message || "";
-      if (msg && !msg.includes("Network Error") && !msg.includes("500") && !msg.includes("ECONNREFUSED")) {
-        setError(msg);
-        toast.error(msg, { position: "top-center" });
-        setLoading(false);
-        return;
-      }
-
-      // Offline / Demo fallback
-      console.warn("API Register Notice (Offline Fallback enabled):", err?.message);
-      const fallbackToken = "abb_usr_session_" + Date.now();
-      localStorage.setItem("user_access_token", fallbackToken);
-      localStorage.setItem("abb_user_profile_email", regForm.email.trim().toLowerCase());
-      localStorage.setItem("abb_user_profile_name", regForm.name.trim());
-      localStorage.setItem("abb_user_profile_phone", phoneClean);
-      persistUserPhone(regForm.email.trim().toLowerCase(), phoneClean);
-      handleSuccessfulAuth({
-        name: regForm.name.trim(),
-        email: regForm.email.trim().toLowerCase(),
-        phone: phoneClean,
-      });
+      const msg = err?.message || "Unable to create your account. Please try again.";
+      setError(msg);
+      toast.error(msg, { position: "top-center" });
     } finally {
       setLoading(false);
     }

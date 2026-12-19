@@ -820,28 +820,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       });
 
       if (result && (result.valid || result.discountAmount || result.discountValue)) {
-        const disc = result.discountAmount || result.discountValue || result.discount || 100;
+        const disc = Number(result.discountAmount || result.discountValue || result.discount || 0);
         setAppliedCoupon(cleanCode);
         setCouponDiscount(disc);
         return;
       }
-    } catch {
-      // Offline fallback check
+    } catch (err: any) {
+      alert(err?.message || 'Invalid coupon code. Please try another code.');
+      return;
     }
 
-    if (cleanCode === 'BABA100' || cleanCode === 'SUMMER10') {
-      setAppliedCoupon(cleanCode);
-      setCouponDiscount(100);
-    } else if (cleanCode === 'SAVE50') {
-      setAppliedCoupon('SAVE50');
-      setCouponDiscount(50);
-    } else if (cleanCode === 'FREESHIP') {
-      setAppliedCoupon('FREESHIP');
-      setCouponDiscount(0);
-      alert('Free Express Delivery is already applied to your entire order!');
-    } else {
-      alert('Invalid coupon code. Try BABA100, SUMMER10, or SAVE50');
-    }
+    alert('Invalid coupon code. Please try another code.');
   };
 
   const handleRemoveCoupon = () => {
@@ -1019,7 +1008,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         return;
       }
 
-      const createdOrderId = orderRes?.orderId || orderData?.orderId || orderData?.orderNumber || `ABB-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      const createdOrderId = orderRes?.orderId || orderData?.orderId || orderData?.orderNumber;
+      if (!createdOrderId) {
+        alert('Order could not be created. Please try again.');
+        setIsPlacingOrder(false);
+        return;
+      }
       const razorpayOrder = orderRes?.razorpayOrder || orderData?.razorpayOrder;
 
       // ----------------------------------------------------------------------
@@ -1061,13 +1055,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         ? (razorpayOrder?.amount ? roundMoney(Number(razorpayOrder.amount) / 100) : advancePayableNow)
         : (activeQuote?.amountPayable != null ? roundMoney(Number(activeQuote.amountPayable)) : displayTotalPayable);
 
+      if (!razorpayOrder?.id) {
+        alert('Online payment could not be started. Please try again.');
+        setIsPlacingOrder(false);
+        return;
+      }
+
       await storefrontCheckoutApi.processRazorpayPayment({
         orderId: createdOrderId,
-        razorpayOrder: razorpayOrder || {
-          id: `order_${Date.now()}`,
-          amount: Math.round(amountToPayInRupees * 100),
-          currency: 'INR',
-        },
+        razorpayOrder,
         amount: amountToPayInRupees,
         customerName: customer.name,
         customerEmail: customer.email,

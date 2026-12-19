@@ -36,7 +36,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
     if (typeof window !== 'undefined') {
       const hasToken = localStorage.getItem('admin_access_token');
       const existing = mockAdminStore.getCurrentUser();
-      if (hasToken && existing) {
+      if (hasToken && hasToken.split('.').length === 3 && existing) {
         return existing;
       }
     }

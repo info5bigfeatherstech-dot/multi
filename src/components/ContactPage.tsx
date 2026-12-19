@@ -11,7 +11,8 @@ import {
   Copy,
   Check
 } from 'lucide-react';
-import { mockAdminStore } from '../features/admin/mockAdminStore';
+import { supportTicketsApi } from '../api';
+import toast from 'react-hot-toast';
 
 interface ContactPageProps {
   onBackToHome: () => void;
@@ -63,9 +64,29 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
 
     setIsSubmitting(true);
 
-    const randomTicketNum = Math.floor(10000 + Math.random() * 90000);
-    const ticketId = `MHM-TK-${randomTicketNum}`;
-    const submittedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    let ticketId = '';
+    let submittedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    try {
+      const created = await supportTicketsApi.create({
+        name: name.trim(),
+        phone: phone.trim(),
+        email: email.trim() || undefined,
+        orderNumber: orderNumber.trim() || undefined,
+        category,
+        message: message.trim(),
+      });
+      ticketId = created?.ticket?.ticketId;
+      if (!ticketId) {
+        throw new Error('Support ticket was not created');
+      }
+      if (created?.ticket?.submittedAt) {
+        submittedAt = new Date(created.ticket.submittedAt).toLocaleString('en-IN');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not submit support ticket. Please try again.');
+      setIsSubmitting(false);
+      return;
+    }
 
     const emailSubject = `[Support Ticket #${ticketId}] ${category} - ${name.trim()}`;
     const emailBody = [
@@ -101,46 +122,6 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBackToHome }) => {
       targetEmail: TARGET_SUPPORT_EMAIL,
       mailtoUrl,
     };
-
-    // Save to localStorage for Admin Panel -> Support Tickets (and Customer Leads)
-    try {
-      const existingTickets = JSON.parse(localStorage.getItem('abb_support_tickets_v1') || '[]');
-      const nextTickets = [
-        {
-          ticketId,
-          name: name.trim(),
-          phone: phone.trim(),
-          email: email.trim() || 'N/A',
-          orderNumber: orderNumber.trim() || 'N/A',
-          category,
-          message: message.trim(),
-          submittedAt,
-          createdAt: new Date().toISOString(),
-          status: 'Open',
-        },
-        ...(Array.isArray(existingTickets) ? existingTickets : []),
-      ];
-      localStorage.setItem('abb_support_tickets_v1', JSON.stringify(nextTickets));
-    } catch (err) {
-      console.warn('Could not save support ticket locally', err);
-    }
-
-    try {
-      const storedLeads = mockAdminStore.getLeads();
-      storedLeads.unshift({
-        id: `lead-${Date.now()}`,
-        name: name.trim(),
-        phone: phone.trim(),
-        email: email.trim() || `${phone.replace(/\D/g, '')}@customer.in`,
-        interestCategory: category,
-        source: 'Support Form',
-        createdAt: new Date().toISOString(),
-        status: 'New'
-      });
-      localStorage.setItem('abb_admin_leads_v1', JSON.stringify(storedLeads));
-    } catch (err) {
-      console.warn('Could not save lead to mockAdminStore', err);
-    }
 
     setSubmittedTicket(ticket);
     setIsSubmitting(false);

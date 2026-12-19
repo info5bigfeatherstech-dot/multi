@@ -14,7 +14,7 @@ import {
   Loader2,
   RefreshCw
 } from 'lucide-react';
-import { getAllProducts, ProductItem } from '../data/storeData';
+import { ProductItem } from '../data/storeData';
 import { useCart } from '../context/CartContext';
 import { requireAuth, isAuthenticated } from '../utils/authGuard';
 import { 
@@ -46,15 +46,7 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
   const { addToCart } = useCart();
   
   // Fast initial hydration from local cache
-  const [wishlistItems, setWishlistItems] = useState<ProductItem[]>(() => {
-    const ids = getWishlistIds();
-    if (ids.length > 0) {
-      const allStatic = getAllProducts();
-      const matched = allStatic.filter((p) => ids.includes(String(p.id)));
-      if (matched.length > 0) return matched;
-    }
-    return [];
-  });
+  const [wishlistItems, setWishlistItems] = useState<ProductItem[]>([]);
   
   const [loading, setLoading] = useState<boolean>(true);
   const [addedItems, setAddedItems] = useState<{ [id: string]: boolean }>({});
@@ -98,22 +90,12 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
         }
       }
 
-      // 2. Check local/session cache and static catalog for remaining IDs
-      const allStatic = getAllProducts();
+      // 2. Check session cache for remaining IDs
       for (const id of localIds) {
         if (resolvedMap.has(id)) continue;
-
-        // Check sessionStorage cache
         const cached = getCachedProduct(id);
         if (cached && isProductActive(cached)) {
           resolvedMap.set(String(cached.id), cached);
-          continue;
-        }
-
-        // Check static catalog
-        const staticMatch = allStatic.find((p) => String(p.id) === id || p.slug === id);
-        if (staticMatch && isProductActive(staticMatch)) {
-          resolvedMap.set(String(staticMatch.id), staticMatch);
         }
       }
 
