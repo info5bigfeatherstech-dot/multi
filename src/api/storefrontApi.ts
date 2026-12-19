@@ -311,24 +311,26 @@ export const storefrontProductsApi = {
       return [];
     }
   },
-  getCategories: async () => {
-    try {
-      let res;
-      try {
-        res = await apiClient.get("/categories");
-      } catch (firstErr: any) {
-        const firstStatus = firstErr?.response?.status;
-        if (firstStatus && firstStatus !== 404) {
-          throw firstErr;
+  getCategories: (() => {
+    let inflight: Promise<any[]> | null = null;
+    return async () => {
+      if (inflight) return inflight;
+      inflight = (async () => {
+        try {
+          const res = await apiClient.get("/categories/categories");
+          const data = res.data?.categories || res.data?.data || res.data || [];
+          return Array.isArray(data) ? data : [];
+        } catch (err) {
+          throw new Error(normalizeApiError(err));
+        } finally {
+          setTimeout(() => {
+            inflight = null;
+          }, 2000);
         }
-        res = await apiClient.get("/categories/categories");
-      }
-      const data = res.data?.categories || res.data?.data || res.data || [];
-      return Array.isArray(data) ? data : [];
-    } catch (err) {
-      throw new Error(normalizeApiError(err));
-    }
-  },
+      })();
+      return inflight;
+    };
+  })(),
   getMyReview: async (productId: string) => {
     try {
       const res = await apiClient.get(`/product-reviews/mine/${encodeURIComponent(productId)}`);

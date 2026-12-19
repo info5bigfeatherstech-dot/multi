@@ -1086,11 +1086,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       }
       persistUserPhone(userEmail, userPhone);
 
-      // Backend rejects profile updates containing email because email requires verification flow.
-      // Send only name and phone to complete the user profile & phone verification gate.
+      // Backend rejects PUT /auth/profile whenever email or phone is included (requires verification flow).
+      // Send only name so profile name updates succeed without triggering 409 Conflict.
       await storefrontAuthApi.updateProfile({
-        name: userName,
-        phone: userPhone,
+        name: userName.trim(),
       });
 
       window.dispatchEvent(new Event("abb_auth_change"));

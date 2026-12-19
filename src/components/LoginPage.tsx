@@ -5,6 +5,7 @@ import {
   AlertCircle,
   User,
   Mail,
+  Phone,
   Lock,
   Eye,
   EyeOff,
@@ -36,11 +37,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   initialMode = "login",
   onGoToContact,
 }) => {
-  const [mode, setMode] = useState<"login" | "register">(initialMode);
+  const [mode, setMode] = useState<"login" | "register" | "forgot">(initialMode);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>("");
+
+  // Forgot password state (real 2-step backend flow)
+  const [forgotStep, setForgotStep] = useState<"find" | "reset">("find");
+  const [forgotPhone, setForgotPhone] = useState("");
+  const [forgotResetToken, setForgotResetToken] = useState("");
+  const [forgotNewPassword, setForgotNewPassword] = useState("");
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState("");
 
   // Login form state
   const [loginForm, setLoginForm] = useState({
@@ -224,21 +232,81 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   };
 
   const handleTroubleClick = () => {
-    toast((t) => (
-      <div className="text-xs">
-        <p className="font-bold text-slate-800 mb-1">Need help signing in?</p>
-        <p className="text-slate-600 mb-2">You can instantly sign in using your Google account below or contact our customer support.</p>
-        <button
-          onClick={() => {
-            toast.dismiss(t.id);
-            if (onGoToContact) onGoToContact();
-          }}
-          className="text-xs font-bold text-[#A44101] underline cursor-pointer"
-        >
-          Contact Customer Care
-        </button>
-      </div>
-    ), { duration: 6000, position: "top-center" });
+    setError("");
+    setForgotStep("find");
+    setForgotResetToken("");
+    setForgotNewPassword("");
+    setForgotConfirmPassword("");
+    const idDigits = loginForm.identifier.replace(/\D/g, "");
+    if (idDigits.length === 10) {
+      setForgotPhone(idDigits);
+    }
+    setMode("forgot");
+  };
+
+  const handleForgotFindUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    const cleaned = forgotPhone.replace(/\D/g, "").slice(-10);
+    if (cleaned.length !== 10) {
+      setError("Please enter a valid 10-digit registered mobile number.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await authApi.forgotPasswordFindUser(cleaned);
+      const token = res?.resetToken || res?.data?.resetToken;
+      if (!token) {
+        setError(res?.message || "Could not start password reset for this mobile number.");
+        return;
+      }
+      setForgotPhone(cleaned);
+      setForgotResetToken(token);
+      setForgotStep("reset");
+      toast.success("Account verified! Please set your new password.", { position: "top-center" });
+    } catch (err: any) {
+      setError(err?.message || "Could not find an account with this mobile number.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (forgotNewPassword.length < 6) {
+      setError("New password must be at least 6 characters long.");
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setLoading(true);
+    try {
+      await authApi.forgotPasswordResetDirect({
+        resetToken: forgotResetToken,
+        newPassword: forgotNewPassword,
+        confirmPassword: forgotConfirmPassword,
+      });
+      toast.success("Password reset successfully! Please sign in with your new password.", {
+        position: "top-center",
+      });
+      setLoginForm((prev) => ({
+        ...prev,
+        identifier: forgotPhone || prev.identifier,
+        password: "",
+      }));
+      setForgotStep("find");
+      setForgotResetToken("");
+      setForgotNewPassword("");
+      setForgotConfirmPassword("");
+      setMode("login");
+    } catch (err: any) {
+      setError(err?.message || "Failed to reset password. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -427,11 +495,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             {/* Header Title */}
             <div className="mb-6">
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight font-roboto">
-                {mode === "login" ? "Welcome Back" : "Create Your Account"}
+                {mode === "login"
+                  ? "Welcome Back"
+                  : mode === "forgot"
+                  ? "Reset Password"
+                  : "Create Your Account"}
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 font-normal mt-1.5 leading-relaxed">
                 {mode === "login"
                   ? "Sign in with your registered email or mobile number to continue."
+                  : mode === "forgot"
+                  ? forgotStep === "find"
+                    ? "Enter your registered 10-digit mobile number to reset your password."
+                    : "Create a strong new password for your Mehta Mart account."
                   : "Join Mehta Mart to track shipments and unlock member pricing."}
               </p>
             </div>
@@ -445,9 +521,135 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             )}
 
             {/* ══════════════════════════════════════════════════════════════════
-                MODE 1: SIGN IN FORM
+                MODE 0: FORGOT PASSWORD FLOW (REAL BACKEND RESET)
                ══════════════════════════════════════════════════════════════════ */}
-            {mode === "login" ? (
+            {mode === "forgot" ? (
+              forgotStep === "find" ? (
+                <form onSubmit={handleForgotFindUser} className="space-y-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1.5">
+                      Registered Mobile Number
+                    </label>
+                    <div className="flex items-center bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-3 focus-within:border-[#A44101] focus-within:ring-3 focus-within:ring-[#A44101]/10 focus-within:bg-white transition-all shadow-2xs">
+                      <Phone className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+                      <input
+                        type="tel"
+                        required
+                        maxLength={10}
+                        value={forgotPhone}
+                        onChange={(e) => {
+                          setForgotPhone(e.target.value.replace(/\D/g, "").slice(0, 10));
+                          if (error) setError("");
+                        }}
+                        placeholder="Enter 10-digit mobile number"
+                        className="w-full bg-transparent text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 font-medium outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full mt-2 py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#A44101] to-[#8C3701] hover:from-[#8C3701] hover:to-[#732C01] active:scale-[0.99] text-white font-black text-sm tracking-wide transition-all shadow-md hover:shadow-lg disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    {loading ? "Verifying..." : "Verify Mobile Number"}
+                  </button>
+
+                  <div className="pt-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setMode("login");
+                      }}
+                      className="text-xs font-bold text-[#A44101] hover:underline cursor-pointer"
+                    >
+                      Back to Sign In
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={handleForgotResetPassword} className="space-y-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1.5">
+                      New Password
+                    </label>
+                    <div className="relative flex items-center bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-3 focus-within:border-[#A44101] focus-within:ring-3 focus-within:ring-[#A44101]/10 focus-within:bg-white transition-all shadow-2xs">
+                      <Lock className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        minLength={6}
+                        value={forgotNewPassword}
+                        onChange={(e) => {
+                          setForgotNewPassword(e.target.value);
+                          if (error) setError("");
+                        }}
+                        placeholder="Minimum 6 characters"
+                        className="w-full bg-transparent text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 font-medium outline-none pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 block mb-1.5">
+                      Confirm New Password
+                    </label>
+                    <div className="relative flex items-center bg-slate-50/70 border border-slate-200 rounded-xl px-3.5 py-3 focus-within:border-[#A44101] focus-within:ring-3 focus-within:ring-[#A44101]/10 focus-within:bg-white transition-all shadow-2xs">
+                      <Lock className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+                      <input
+                        type={showConfirmPassword ? "text" : "password"}
+                        required
+                        minLength={6}
+                        value={forgotConfirmPassword}
+                        onChange={(e) => {
+                          setForgotConfirmPassword(e.target.value);
+                          if (error) setError("");
+                        }}
+                        placeholder="Re-enter new password"
+                        className="w-full bg-transparent text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 font-medium outline-none pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full mt-2 py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#A44101] to-[#8C3701] hover:from-[#8C3701] hover:to-[#732C01] active:scale-[0.99] text-white font-black text-sm tracking-wide transition-all shadow-md hover:shadow-lg disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    {loading ? "Resetting..." : "Reset Password"}
+                  </button>
+
+                  <div className="pt-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setForgotStep("find");
+                        setMode("login");
+                      }}
+                      className="text-xs font-bold text-[#A44101] hover:underline cursor-pointer"
+                    >
+                      Back to Sign In
+                    </button>
+                  </div>
+                </form>
+              )
+            ) : mode === "login" ? (
               <form onSubmit={handleLoginSubmit} className="space-y-4">
                 
                 {/* Input: Email or Phone */}
@@ -753,11 +955,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           {/* Security and Trust Badges */}
           <div className="flex items-center gap-4 text-[11px] text-slate-500">
             <span className="flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>256-Bit SSL Encrypted</span>
-            </span>
-            <span>•</span>
-            <span className="flex items-center gap-1.5">
               <Truck className="w-4 h-4 text-[#A44101]" />
               <span>Pan-India Delivery</span>
             </span>
@@ -767,9 +964,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <div className="flex items-center gap-3 text-xs text-slate-500">
             <span>Copyright © 2026 Mehta Mart</span>
             <span>|</span>
-            <span className="hover:text-slate-800 transition-colors cursor-pointer">Privacy Policy</span>
+            <button
+              type="button"
+              onClick={() => {
+                window.history.pushState(null, '', '/policy/privacy');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }}
+              className="hover:text-slate-800 transition-colors cursor-pointer"
+            >
+              Privacy Policy
+            </button>
             <span>|</span>
-            <span className="hover:text-slate-800 transition-colors cursor-pointer">Terms of Service</span>
+            <button
+              type="button"
+              onClick={() => {
+                window.history.pushState(null, '', '/policy/terms');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }}
+              className="hover:text-slate-800 transition-colors cursor-pointer"
+            >
+              Terms of Service
+            </button>
           </div>
         </div>
       </footer>

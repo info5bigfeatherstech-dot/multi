@@ -200,7 +200,33 @@ export const authApi = {
     }
   },
 
-  // 7. Logout
+  // 7. Forgot Password — Step 1: Find user by phone
+  forgotPasswordFindUser: async (phone: string) => {
+    try {
+      const res = await apiClient.post("/auth/forgot-password/find-user", {
+        phone: phone.trim(),
+      });
+      return res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+
+  // 8. Forgot Password — Step 2: Reset password with short-lived resetToken
+  forgotPasswordResetDirect: async (payload: {
+    resetToken: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => {
+    try {
+      const res = await apiClient.post("/auth/forgot-password/reset-direct", payload);
+      return res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+
+  // 9. Logout
   logout: async () => {
     try {
       await apiClient.post("/auth/logout");

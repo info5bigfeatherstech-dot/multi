@@ -132,14 +132,14 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
     });
   };
 
-  // Autoplay (5s), pauses on hover, drag, or hidden tab
+  // Autoplay (3.5s), pauses on hover, drag, or hidden tab
   useEffect(() => {
     if (isPaused || isDragging || isTransitioning) return;
     const timer = setInterval(() => {
       if (document.hidden) return;
       setIsTransitioning(true);
       setTrackIndex((prev) => prev + 1);
-    }, 5000);
+    }, 3500);
     return () => clearInterval(timer);
   }, [isPaused, isDragging, isTransitioning, banners.length]);
 
@@ -285,7 +285,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
             DESKTOP 3-COLUMN HERO LAYOUT:
             [ Left: Explore By Category ]  [ Center: Banner Carousel ]  [ Right: Value Proposition Cards ]
            ========================================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[270px_1fr_250px] gap-3.5 xl:gap-4 items-stretch lg:h-[460px] xl:h-[510px]">
+        <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[270px_1fr_250px] gap-3.5 xl:gap-4 items-stretch lg:h-[460px] xl:h-[530px]">
           
           {/* 1. LEFT OF HERO: "Explore By Category" Sidebar (Desktop) */}
           <aside
@@ -424,7 +424,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
           {/* 2. RIGHT OF HERO: Hardware-Accelerated Continuous Infinite Banner Carousel */}
           <div
             ref={containerRef}
-            className="relative w-full aspect-[16/9] lg:aspect-auto lg:h-full rounded-xl sm:rounded-3xl overflow-hidden shadow-xl sm:shadow-2xl border border-slate-200/90 bg-slate-900 group select-none touch-pan-y"
+            className="relative w-full aspect-[16/9] lg:aspect-auto lg:h-full rounded-xl sm:rounded-3xl overflow-hidden shadow-xl sm:shadow-2xl border border-slate-200/90 bg-[#14100d] group select-none touch-pan-y"
             style={{
               contain: 'paint',
               isolation: 'isolate',
@@ -470,7 +470,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
                   <img
                     src={banner.image}
                     alt={banner.alt}
-                    className="w-full h-full object-cover sm:object-fill lg:object-cover pointer-events-none select-none"
+                    className="w-full h-full object-fill pointer-events-none select-none"
                     loading="eager"
                     decoding="async"
                     draggable={false}
@@ -489,10 +489,10 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
                 e.stopPropagation();
                 handlePrev();
               }}
-              className="absolute left-2 sm:left-6 top-1/2 -translate-y-1/2 z-30 w-7 h-7 sm:w-12 sm:h-12 rounded-full bg-white/95 hover:bg-white text-slate-800 hover:text-[#A44101] shadow-lg border border-white/60 flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#A44101]"
+              className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-30 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-[#A44101] shadow-md border border-white/60 flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#A44101]"
               aria-label="Previous category banner"
             >
-              <ChevronLeft className="w-4 h-4 sm:w-6 sm:h-6" strokeWidth={2.5} />
+              <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.5} />
             </button>
 
             {/* Right Arrow Button */}
@@ -505,10 +505,10 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
                 e.stopPropagation();
                 handleNext();
               }}
-              className="absolute right-2 sm:right-6 top-1/2 -translate-y-1/2 z-30 w-7 h-7 sm:w-12 sm:h-12 rounded-full bg-white/95 hover:bg-white text-slate-800 hover:text-[#A44101] shadow-lg border border-white/60 flex items-center justify-center transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#A44101]"
+              className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-30 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-[#A44101] shadow-md border border-white/60 flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#A44101]"
               aria-label="Next category banner"
             >
-              <ChevronRight className="w-4 h-4 sm:w-6 sm:h-6" strokeWidth={2.5} />
+              <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.5} />
             </button>
 
             {/* OfferWaleBaba Style Pill Indicators at Bottom Center */}

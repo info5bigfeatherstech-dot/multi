@@ -197,23 +197,68 @@ export const Footer: React.FC<FooterProps> = ({
                 </button>
               </li>
               <li>
-                <a href="/policy/replacement" onClick={(e) => e.preventDefault()} className="hover:text-[#A44101] transition-colors cursor-pointer">
-                  Replacement Policy
+                <a
+                  href="/policy/return-refund"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.history.pushState(null, '', '/policy/return-refund');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                  className="hover:text-[#A44101] transition-colors cursor-pointer"
+                >
+                  Return &amp; Refund
                 </a>
               </li>
               <li>
-                <a href="/policy/shipping" onClick={(e) => e.preventDefault()} className="hover:text-[#A44101] transition-colors cursor-pointer">
-                  Shipping &amp; Delivery
+                <a
+                  href="/policy/cancellation"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.history.pushState(null, '', '/policy/cancellation');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                  className="hover:text-[#A44101] transition-colors cursor-pointer"
+                >
+                  Order Cancellation Policy
                 </a>
               </li>
               <li>
-                <a href="/policy/privacy" onClick={(e) => e.preventDefault()} className="hover:text-[#A44101] transition-colors cursor-pointer">
+                <a
+                  href="/policy/privacy"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.history.pushState(null, '', '/policy/privacy');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                  className="hover:text-[#A44101] transition-colors cursor-pointer"
+                >
                   Privacy Policy
                 </a>
               </li>
               <li>
-                <a href="/policy/terms" onClick={(e) => e.preventDefault()} className="hover:text-[#A44101] transition-colors cursor-pointer">
-                  Terms of Service
+                <a
+                  href="/policy/shipping"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.history.pushState(null, '', '/policy/shipping');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                  className="hover:text-[#A44101] transition-colors cursor-pointer"
+                >
+                  Shipping Policy
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/policy/terms"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.history.pushState(null, '', '/policy/terms');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                  className="hover:text-[#A44101] transition-colors cursor-pointer"
+                >
+                  Terms &amp; Conditions
                 </a>
               </li>
               <li>
