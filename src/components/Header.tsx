@@ -850,7 +850,7 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
             <span className="text-[10px] font-medium text-slate-400">
-              Apna Bharat Instant Search
+              Mehta Mart Instant Search
             </span>
           </div>
         </motion.div>

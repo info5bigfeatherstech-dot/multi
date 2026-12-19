@@ -322,37 +322,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       {/* ─────────────────────────────────────────────────────────────────
           TOP NAVIGATION BAR
          ───────────────────────────────────────────────────────────────── */}
-      <header className="relative z-20 w-full max-w-7xl mx-auto px-4 sm:px-8 py-4 sm:py-5 flex items-center justify-between">
+      <header className="relative z-20 w-full max-w-7xl mx-auto px-3 sm:px-8 py-3 sm:py-5 flex items-center justify-between gap-2">
         {/* Brand Logo & Name */}
         <button
           type="button"
           onClick={onBackToStore}
-          className="flex items-center gap-3 group cursor-pointer focus:outline-none"
+          className="flex items-center gap-2 sm:gap-3 group cursor-pointer focus:outline-none min-w-0 shrink-0"
           title="Return to Mehta Mart Home"
         >
           <img
             src="/images/logo.jpeg"
             alt="Mehta Mart"
-            className="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover shadow-sm ring-2 ring-[#A44101]/30 group-hover:scale-105 transition-transform"
+            className="w-9 h-9 sm:w-12 sm:h-12 rounded-full object-cover shadow-sm ring-2 ring-[#A44101]/30 group-hover:scale-105 transition-transform shrink-0"
           />
-          <div className="text-left">
-            <span className="text-lg sm:text-xl font-black text-slate-900 tracking-tight block leading-tight font-roboto">
-              Apna Bharat <span className="text-[#A44101]">Bazaar</span>
+          <div className="text-left min-w-0">
+            <span className="text-base sm:text-xl font-black text-slate-900 tracking-tight block leading-tight font-roboto whitespace-nowrap">
+              Mehta <span className="text-[#A44101]">Mart</span>
             </span>
-            <span className="text-[10px] text-slate-500 font-semibold tracking-wider block uppercase">
+            <span className="text-[8.5px] sm:text-[10px] text-slate-500 font-semibold tracking-wide sm:tracking-wider block uppercase whitespace-nowrap">
               Think Shopping, Think Us
             </span>
           </div>
         </button>
 
         {/* Top-Right Navigation Actions */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           <button
             type="button"
             onClick={onBackToStore}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs hover:shadow-xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs hover:shadow-xs transition-all cursor-pointer whitespace-nowrap"
           >
-            <ArrowLeft className="w-3.5 h-3.5 text-[#A44101]" />
+            <ArrowLeft className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#A44101] shrink-0" />
             <span className="hidden sm:inline">Back to Store</span>
             <span className="sm:hidden">Store</span>
           </button>
@@ -361,10 +361,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             <button
               type="button"
               onClick={onGoToContact}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#A44101] hover:bg-[#8C3701] shadow-xs hover:shadow-sm transition-all cursor-pointer"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold text-white bg-[#A44101] hover:bg-[#8C3701] shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap"
             >
-              <HelpCircle className="w-3.5 h-3.5" />
-              <span>Help &amp; Support</span>
+              <HelpCircle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Help &amp; Support</span>
+              <span className="sm:hidden">Help</span>
             </button>
           )}
         </div>
@@ -384,12 +385,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         )}
 
         {/* Dual-Panel Card Container */}
-        <div className="w-full max-w-5xl bg-white rounded-3xl shadow-[0_20px_60px_-15px_rgba(15,23,42,0.12)] border border-slate-200/90 overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[580px]">
+        <div className="w-full max-w-5xl bg-white rounded-3xl shadow-[0_20px_60px_-15px_rgba(15,23,42,0.12)] border border-slate-200/90 overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:min-h-[580px]">
           
           {/* ══════════════════════════════════════════════════════════════════
-              LEFT PANEL: Brand Trust & Perks Showcase (Desktop/Tablet)
+              LEFT PANEL: Brand Trust & Perks Showcase (Desktop lg+ only)
              ══════════════════════════════════════════════════════════════════ */}
-          <div className="lg:col-span-5 bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#0A0F1D] text-white p-7 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+          <div className="hidden lg:flex lg:col-span-5 bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#0A0F1D] text-white p-7 sm:p-10 flex-col justify-between relative overflow-hidden">
             {/* Subtle ambient light inside dark panel */}
             <div className="absolute -top-20 -right-20 w-64 h-64 bg-[#A44101]/25 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-20 -left-20 w-64 h-64 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />

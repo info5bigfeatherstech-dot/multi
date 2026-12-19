@@ -30,7 +30,7 @@ export const ReturnChatView: React.FC<ReturnChatViewProps> = ({
 }) => {
   const welcomeMessage: ReturnChatMessage & { showReturnAction?: boolean } = {
     sender: 'admin',
-    message: `Hello! 👋 Welcome to Apna Bharat Support. How can we help you today with Order #${orderId}?`,
+    message: `Hello! 👋 Welcome to Mehta Mart Support. How can we help you today with Order #${orderId}?`,
     createdAt: new Date().toISOString(),
   };
 
