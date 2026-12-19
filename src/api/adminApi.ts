@@ -91,11 +91,11 @@ export const adminStaffApi = {
     }
   },
 
-  // 8. Get My Profile (GET /admin/staff/profile/me)
+  // 8. Get My Profile (GET /auth/me — matches Offerwale Baba staff/admin auth flow; /admin/staff/profile/me is admin-only)
   getMyProfile: async () => {
     try {
-      const res = await apiClient.get("/admin/staff/profile/me");
-      return res.data?.data || res.data;
+      const res = await apiClient.get("/auth/me", { useAdminAuth: true } as any);
+      return res.data?.data || res.data?.user || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }

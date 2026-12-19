@@ -16,71 +16,10 @@ import {
   ShieldCheck,
   AlertCircle,
   Loader2,
-  Sliders,
   CheckCircle2
 } from 'lucide-react';
 import { adminStaffApi } from '../../../api/adminApi';
-import { StaffRole, StaffPermissionsMatrix, PermissionAction } from '../../../api/types';
-
-// Standard 8 permission modules
-const PERMISSION_MODULES: Array<{ key: string; label: string; desc: string }> = [
-  { key: 'orders', label: 'Orders & Fulfillment', desc: 'Order processing, packing, status updates' },
-  { key: 'products', label: 'Products & Catalog', desc: 'Product creation, pricing, inventory stock' },
-  { key: 'returns', label: 'Returns & RTO', desc: 'Reverse logistics, refunds & dispute resolution' },
-  { key: 'marketing', label: 'Marketing & Coupons', desc: 'Discount vouchers, promo codes & campaigns' },
-  { key: 'reviews', label: 'Reviews & Ratings', desc: 'Customer feedback moderation & replies' },
-  { key: 'analytics', label: 'Store Analytics', desc: 'Sales velocity, revenue & conversion reports' },
-  { key: 'utilities', label: 'System Utilities', desc: 'Bulk imports, export tools, system caches' },
-  { key: 'staff', label: 'Staff Management', desc: 'Staff account creation & role assignments' },
-];
-
-// Role Default Presets
-const ROLE_PRESETS: Record<StaffRole, StaffPermissionsMatrix> = {
-  admin: {
-    orders: { read: true, create: true, update: true, delete: true },
-    products: { read: true, create: true, update: true, delete: true },
-    returns: { read: true, create: true, update: true, delete: true },
-    marketing: { read: true, create: true, update: true, delete: true },
-    reviews: { read: true, create: true, update: true, delete: true },
-    analytics: { read: true, create: true, update: true, delete: true },
-    utilities: { read: true, create: true, update: true, delete: true },
-    staff: { read: true, create: true, update: true, delete: false },
-  },
-  product_manager: {
-    orders: { read: true, create: false, update: false, delete: false },
-    products: { read: true, create: true, update: true, delete: false },
-    returns: { read: false, create: false, update: false, delete: false },
-    marketing: { read: true, create: false, update: false, delete: false },
-    reviews: { read: true, create: false, update: true, delete: false },
-    analytics: { read: true, create: false, update: false, delete: false },
-    utilities: { read: true, create: true, update: true, delete: false },
-    staff: { read: false, create: false, update: false, delete: false },
-  },
-  order_manager: {
-    orders: { read: true, create: true, update: true, delete: false },
-    products: { read: true, create: false, update: false, delete: false },
-    returns: { read: true, create: true, update: true, delete: false },
-    marketing: { read: false, create: false, update: false, delete: false },
-    reviews: { read: true, create: false, update: false, delete: false },
-    analytics: { read: true, create: false, update: false, delete: false },
-    utilities: { read: true, create: false, update: false, delete: false },
-    staff: { read: false, create: false, update: false, delete: false },
-  },
-  marketing_manager: {
-    orders: { read: true, create: false, update: false, delete: false },
-    products: { read: true, create: false, update: false, delete: false },
-    returns: { read: false, create: false, update: false, delete: false },
-    marketing: { read: true, create: true, update: true, delete: false },
-    reviews: { read: true, create: true, update: true, delete: false },
-    analytics: { read: true, create: false, update: false, delete: false },
-    utilities: { read: true, create: false, update: false, delete: false },
-    staff: { read: false, create: false, update: false, delete: false },
-  },
-};
-
-const getDefaultPermissions = (role: StaffRole): StaffPermissionsMatrix => {
-  return JSON.parse(JSON.stringify(ROLE_PRESETS[role] || ROLE_PRESETS.order_manager));
-};
+import { StaffRole } from '../../../api/types';
 
 export const AdminStaffView: React.FC = () => {
   // Staff list & query states
@@ -116,7 +55,6 @@ export const AdminStaffView: React.FC = () => {
     phone: '',
     role: 'order_manager' as StaffRole,
     password: '',
-    permissions: getDefaultPermissions('order_manager'),
   });
   const [isSubmittingAdd, setIsSubmittingAdd] = useState(false);
 
@@ -185,24 +123,7 @@ export const AdminStaffView: React.FC = () => {
     setNewStaff((prev) => ({
       ...prev,
       role: r,
-      permissions: getDefaultPermissions(r),
     }));
-  };
-
-  const handlePermissionToggleForNew = (moduleKey: string, action: keyof PermissionAction) => {
-    setNewStaff((prev) => {
-      const currModule = prev.permissions[moduleKey] || { read: false, create: false, update: false, delete: false };
-      return {
-        ...prev,
-        permissions: {
-          ...prev.permissions,
-          [moduleKey]: {
-            ...currModule,
-            [action]: !currModule[action],
-          },
-        },
-      };
-    });
   };
 
   const handleSubmitAddStaff = async (e: React.FormEvent) => {
@@ -217,7 +138,6 @@ export const AdminStaffView: React.FC = () => {
         phone: newStaff.phone.trim() || undefined,
         role: newStaff.role,
         password: newStaff.password.trim() || undefined,
-        permissions: newStaff.permissions,
       });
 
       showToast(`Staff member "${newStaff.name}" created successfully! ✓`);
@@ -228,7 +148,6 @@ export const AdminStaffView: React.FC = () => {
         phone: '',
         role: 'order_manager',
         password: '',
-        permissions: getDefaultPermissions('order_manager'),
       });
       fetchStaff();
     } catch (err: any) {
@@ -243,24 +162,6 @@ export const AdminStaffView: React.FC = () => {
     setEditingStaff({
       ...staff,
       id: staff.id || staff._id,
-      permissions: staff.permissions ? JSON.parse(JSON.stringify(staff.permissions)) : getDefaultPermissions(staff.role || 'order_manager'),
-    });
-  };
-
-  const handlePermissionToggleForEdit = (moduleKey: string, action: keyof PermissionAction) => {
-    if (!editingStaff) return;
-    setEditingStaff((prev: any) => {
-      const curr = prev.permissions[moduleKey] || { read: false, create: false, update: false, delete: false };
-      return {
-        ...prev,
-        permissions: {
-          ...prev.permissions,
-          [moduleKey]: {
-            ...curr,
-            [action]: !curr[action],
-          },
-        },
-      };
     });
   };
 
@@ -274,7 +175,6 @@ export const AdminStaffView: React.FC = () => {
         phone: editingStaff.phone,
         role: editingStaff.role,
         isActive: editingStaff.isActive,
-        permissions: editingStaff.permissions,
       });
 
       showToast(`Updated details for "${editingStaff.name}"! ✓`);
@@ -521,6 +421,8 @@ export const AdminStaffView: React.FC = () => {
             { id: 'product_manager', label: 'Product Manager' },
             { id: 'order_manager', label: 'Order Manager' },
             { id: 'marketing_manager', label: 'Marketing Manager' },
+            { id: 'inventory_manager', label: 'Inventory Manager' },
+            { id: 'packing_viewer', label: 'Packing Viewer' },
           ].map((r) => (
             <button
               key={r.id}
@@ -609,6 +511,12 @@ export const AdminStaffView: React.FC = () => {
                   } else if (roleName === 'marketing_manager') {
                     roleBadgeStyle = 'bg-emerald-50 text-emerald-900 border-emerald-200';
                     roleDisplay = 'Marketing Manager';
+                  } else if (roleName === 'inventory_manager') {
+                    roleBadgeStyle = 'bg-orange-50 text-orange-900 border-orange-200';
+                    roleDisplay = 'Inventory Manager';
+                  } else if (roleName === 'packing_viewer') {
+                    roleBadgeStyle = 'bg-cyan-50 text-cyan-900 border-cyan-200';
+                    roleDisplay = 'Packing Viewer';
                   }
 
                   return (
@@ -837,8 +745,8 @@ export const AdminStaffView: React.FC = () => {
               {/* Role selection */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Assigned Role</label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(['admin', 'product_manager', 'order_manager', 'marketing_manager'] as StaffRole[]).map((r) => (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {(['admin', 'product_manager', 'order_manager', 'marketing_manager', 'inventory_manager', 'packing_viewer'] as StaffRole[]).map((r) => (
                     <button
                       key={r}
                       type="button"
@@ -851,64 +759,20 @@ export const AdminStaffView: React.FC = () => {
                     >
                       <span className="capitalize block">{r.replace('_', ' ')}</span>
                       <span className="text-[10px] text-slate-400 font-normal">
-                        {r === 'admin' ? 'Full Access' : r === 'product_manager' ? 'Catalog Only' : r === 'order_manager' ? 'Orders & RTO' : 'Growth & Promos'}
+                        {r === 'admin'
+                          ? 'Full Access'
+                          : r === 'product_manager'
+                          ? 'Catalog Only'
+                          : r === 'order_manager'
+                          ? 'Orders & RTO'
+                          : r === 'marketing_manager'
+                          ? 'Growth & Promos'
+                          : r === 'inventory_manager'
+                          ? 'Stock & Inventory'
+                          : 'Packing & Labels'}
                       </span>
                     </button>
                   ))}
-                </div>
-              </div>
-
-              {/* Granular Permissions Matrix */}
-              <div className="pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-navy flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5 text-[#A44101]" />
-                    <span>Granular Permissions Matrix</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setNewStaff((prev) => ({ ...prev, permissions: getDefaultPermissions(prev.role) }))}
-                    className="text-[11px] font-bold text-[#A44101] hover:underline cursor-pointer"
-                  >
-                    Reset to Role Defaults
-                  </button>
-                </div>
-
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                        <th className="py-2.5 px-3">Module</th>
-                        <th className="py-2.5 px-2 text-center">Read</th>
-                        <th className="py-2.5 px-2 text-center">Create</th>
-                        <th className="py-2.5 px-2 text-center">Update</th>
-                        <th className="py-2.5 px-2 text-center">Delete</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {PERMISSION_MODULES.map((m) => {
-                        const modPerm = newStaff.permissions[m.key] || { read: false, create: false, update: false, delete: false };
-                        return (
-                          <tr key={m.key} className="hover:bg-slate-50/50">
-                            <td className="py-2 px-3">
-                              <span className="font-bold text-navy block text-xs">{m.label}</span>
-                              <span className="text-[10px] text-slate-400 block">{m.desc}</span>
-                            </td>
-                            {(['read', 'create', 'update', 'delete'] as Array<keyof PermissionAction>).map((action) => (
-                              <td key={action} className="py-2 px-2 text-center">
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(modPerm[action])}
-                                  onChange={() => handlePermissionToggleForNew(m.key, action)}
-                                  className="w-4 h-4 rounded text-navy focus:ring-navy border-slate-300 cursor-pointer"
-                                />
-                              </td>
-                            ))}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
                 </div>
               </div>
 
@@ -1000,6 +864,8 @@ export const AdminStaffView: React.FC = () => {
                     <option value="product_manager">Product Manager</option>
                     <option value="order_manager">Order Manager</option>
                     <option value="marketing_manager">Marketing Manager</option>
+                    <option value="inventory_manager">Inventory Manager</option>
+                    <option value="packing_viewer">Packing Viewer</option>
                   </select>
                 </div>
 
@@ -1013,64 +879,6 @@ export const AdminStaffView: React.FC = () => {
                     />
                     <span>Account Active (Allowed to log in)</span>
                   </label>
-                </div>
-              </div>
-
-              {/* Permissions Matrix */}
-              <div className="pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-navy flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5 text-[#A44101]" />
-                    <span>Granular Permissions Matrix</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditingStaff((prev: any) => ({
-                        ...prev,
-                        permissions: getDefaultPermissions(prev.role as StaffRole),
-                      }))
-                    }
-                    className="text-[11px] font-bold text-[#A44101] hover:underline cursor-pointer"
-                  >
-                    Reset to Role Defaults
-                  </button>
-                </div>
-
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                        <th className="py-2.5 px-3">Module</th>
-                        <th className="py-2.5 px-2 text-center">Read</th>
-                        <th className="py-2.5 px-2 text-center">Create</th>
-                        <th className="py-2.5 px-2 text-center">Update</th>
-                        <th className="py-2.5 px-2 text-center">Delete</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {PERMISSION_MODULES.map((m) => {
-                        const modPerm = editingStaff.permissions?.[m.key] || { read: false, create: false, update: false, delete: false };
-                        return (
-                          <tr key={m.key} className="hover:bg-slate-50/50">
-                            <td className="py-2 px-3">
-                              <span className="font-bold text-navy block text-xs">{m.label}</span>
-                            </td>
-                            {(['read', 'create', 'update', 'delete'] as Array<keyof PermissionAction>).map((action) => (
-                              <td key={action} className="py-2 px-2 text-center">
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(modPerm[action])}
-                                  onChange={() => handlePermissionToggleForEdit(m.key, action)}
-                                  className="w-4 h-4 rounded text-navy focus:ring-navy border-slate-300 cursor-pointer"
-                                />
-                              </td>
-                            ))}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
                 </div>
               </div>
 

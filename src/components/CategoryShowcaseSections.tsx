@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { ProductItem } from '../data/storeData';
 import { useCart } from '../context/CartContext';
-import { apiClient, storefrontProductsApi } from '../api';
+import { storefrontProductsApi } from '../api';
 import { isProductActive, getDeterministicRating } from '../utils/productUtils';
 import { sortCategoriesByCanonicalSequence } from '../utils/categorySequence';
 
@@ -150,8 +150,8 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
   const { addToCart } = useCart();
   const [addedItemIds, setAddedItemIds] = useState<{ [key: string]: boolean }>({});
   const shouldReduceMotion = useReducedMotion();
-  const [apiProducts, setApiProducts] = useState<ProductItem[]>([]);
-  const [categoryInfoMap, setCategoryInfoMap] = useState<Record<string, { image?: string; description?: string; order?: number }>>({});
+  const [categoryProductsMap, setCategoryProductsMap] = useState<Record<string, { products: ProductItem[]; total: number }>>({});
+  const [categoryInfoMap, setCategoryInfoMap] = useState<Record<string, { slug?: string; image?: string; description?: string; order?: number }>>({});
 
   const handleAddToCart = (product: ProductItem) => {
     addToCart(product);
@@ -161,18 +161,89 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
     }, 2000);
   };
 
-  // Fetch real backend products & categories on mount
+  // Fetch real backend categories & per-category products via /products/category/:slug
   useEffect(() => {
     let isMounted = true;
 
-    // Fetch categories to get official uploaded card/banner images & descriptions from API
-    const fetchCategories = async () => {
+    const mapBackendProduct = (p: any): ProductItem | null => {
+      if (!isProductActive(p)) return null;
+      const img =
+        p.variants?.[0]?.images?.[0]?.url ||
+        (typeof p.variants?.[0]?.images?.[0] === 'string' ? p.variants?.[0]?.images?.[0] : null) ||
+        p.cardImage?.url ||
+        (Array.isArray(p.images) && p.images[0]?.url) ||
+        (typeof p.thumbnail === 'string' && p.thumbnail.startsWith('http') ? p.thumbnail : null);
+
+      if (!img) return null;
+
+      const currentPrice = Number(
+        p.minPrice ||
+        p.variants?.[0]?.finalPrice ||
+        p.variants?.[0]?.price?.current ||
+        p.variants?.[0]?.price?.sale ||
+        p.price ||
+        0
+      );
+      const originalPrice = Number(
+        p.variants?.[0]?.price?.base ||
+        p.originalPrice ||
+        currentPrice
+      );
+      const discountPercentage = Number(
+        p.maxDiscountPercentage ||
+        p.variants?.[0]?.discountPercentage ||
+        (originalPrice > currentPrice ? Math.round(((originalPrice - currentPrice) / originalPrice) * 100) : 0)
+      );
+
+      const catName = p.category ? (typeof p.category === 'string' ? p.category : p.category.name || p.category.slug || '') : '';
+      const rInfo = getDeterministicRating(p._id || p.id || p.title || p.name || '');
+      const rawRating = typeof p.rating?.value === 'number' && p.rating.value > 0
+        ? p.rating.value
+        : (typeof p.rating === 'number' && p.rating > 0
+            ? p.rating
+            : (p.reviewSummary?.average && p.reviewSummary.average > 0 ? p.reviewSummary.average : rInfo.rating));
+      const ratingVal = Number(rawRating.toFixed(1));
+      const reviewsCount = Number(
+        (typeof p.rating?.count === 'number' && p.rating.count > 0 ? p.rating.count : undefined) ??
+        (typeof p.reviews === 'number' && p.reviews > 0 ? p.reviews : undefined) ??
+        (typeof p.reviewSummary?.count === 'number' && p.reviewSummary.count > 0 ? p.reviewSummary.count : undefined) ??
+        rInfo.reviews
+      );
+
+      return {
+        id: p._id || p.id,
+        slug: p.slug,
+        title: p.title || p.name || 'Product',
+        category: catName || 'General',
+        currentPrice,
+        originalPrice,
+        discountPercentage,
+        image: img,
+        rating: ratingVal,
+        reviews: reviewsCount,
+        inStock: (() => {
+          const totalStock = Array.isArray(p.variants) && p.variants.length > 0
+            ? p.variants.reduce((sum: number, v: any) => {
+                const q = v.inventory?.quantity ?? v.stock ?? v.availability?.ecomm?.quantity;
+                return typeof q === 'number' ? sum + q : (v.inStock === false ? sum : sum + (typeof p.stock === 'number' ? p.stock : 1));
+              }, 0)
+            : (typeof p.stock === 'number' ? p.stock : undefined);
+          const out = p.inStock === false || (typeof totalStock === 'number' && totalStock <= 0) || p.availability?.ecomm?.inStock === false || p.status === 'out_of_stock' || p.status === 'OutOfStock';
+          return !out;
+        })(),
+        stock: typeof p.stock === 'number' ? p.stock : (Array.isArray(p.variants) && p.variants.length > 0 ? p.variants.reduce((s: number, v: any) => s + Number(v.inventory?.quantity ?? v.stock ?? 0), 0) : undefined),
+        tag: p.appliedTags?.[0] || p.tag,
+        isTopDeal: discountPercentage >= 50,
+      };
+    };
+
+    const loadShowcase = async () => {
+      const infoMap: Record<string, { slug?: string; image?: string; description?: string; order?: number }> = {};
+
       try {
         const list = await storefrontProductsApi.getCategories();
         if (!isMounted) return;
         if (Array.isArray(list)) {
-          const map: Record<string, { image?: string; description?: string; order?: number }> = {};
-
           const extractApiImage = (c: any): string | undefined => {
             if (!c) return undefined;
             const direct =
@@ -197,6 +268,7 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
             const img = extractApiImage(c) || inheritedImg;
             const desc = c.description || c.headline;
             const ord = typeof c.order === 'number' ? c.order : undefined;
+            const slug = typeof c.slug === 'string' && c.slug.trim() ? c.slug.trim() : undefined;
 
             const keys = [
               c._id,
@@ -210,10 +282,11 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
             ].filter(Boolean);
 
             keys.forEach((k) => {
-              map[k] = {
-                image: img || map[k]?.image,
-                description: desc || map[k]?.description,
-                order: ord ?? map[k]?.order,
+              infoMap[k] = {
+                slug: slug || infoMap[k]?.slug,
+                image: img || infoMap[k]?.image,
+                description: desc || infoMap[k]?.description,
+                order: ord ?? infoMap[k]?.order,
               };
             });
 
@@ -223,126 +296,67 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
           };
 
           list.forEach((c: any) => indexCategory(c));
-          setCategoryInfoMap(map);
+          setCategoryInfoMap(infoMap);
         }
       } catch (err) {
         console.warn('Failed to load categories for showcase:', err);
       }
-    };
-    fetchCategories();
 
-    // Fetch products catalog with high limit to populate all categories
-    apiClient.get('/products/all?limit=250')
-      .then((res: any) => {
-        if (!isMounted) return;
-        const rawList = res.data?.products || res.data?.data || (Array.isArray(res.data) ? res.data : []);
-        if (Array.isArray(rawList)) {
-          const mapped: ProductItem[] = [];
+      // Fetch each category's products directly from GET /products/category/:slug
+      const results = await Promise.allSettled(
+        CANONICAL_13_CATEGORIES.map(async (def) => {
+          const catInfo =
+            infoMap[def.id] ||
+            def.slugs.map((s) => infoMap[s] || infoMap[s.toLowerCase()]).find(Boolean) ||
+            infoMap[def.name.toLowerCase()] ||
+            infoMap[def.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')] ||
+            infoMap[def.name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-')];
 
-          rawList.forEach((p: any) => {
-            if (!isProductActive(p)) return;
-            // Find real product image - reject empty/dummy items
-            const img = 
-              p.variants?.[0]?.images?.[0]?.url ||
-              (typeof p.variants?.[0]?.images?.[0] === 'string' ? p.variants?.[0]?.images?.[0] : null) ||
-              p.cardImage?.url ||
-              (Array.isArray(p.images) && p.images[0]?.url) ||
-              (typeof p.thumbnail === 'string' && p.thumbnail.startsWith('http') ? p.thumbnail : null);
+          const targetSlug = catInfo?.slug || def.slugs[0] || def.id;
+          const res = await storefrontProductsApi.getByCategory(targetSlug, { page: 1, limit: 25 });
+          const rawList = Array.isArray(res?.products)
+            ? res.products
+            : Array.isArray(res?.data?.products)
+            ? res.data.products
+            : Array.isArray(res?.data)
+            ? res.data
+            : Array.isArray(res?.items)
+            ? res.items
+            : Array.isArray(res)
+            ? res
+            : [];
+          const mapped = rawList.map(mapBackendProduct).filter(Boolean) as ProductItem[];
+          const total = Number(res?.pagination?.total ?? res?.total ?? res?.data?.total ?? mapped.length);
+          return { defId: def.id, products: mapped, total };
+        })
+      );
 
-            // STRICT FILTER: Only show products with verified real images
-            if (!img) return;
-
-            const currentPrice = Number(
-              p.minPrice || 
-              p.variants?.[0]?.finalPrice || 
-              p.variants?.[0]?.price?.current || 
-              p.variants?.[0]?.price?.sale || 
-              p.price || 
-              0
-            );
-            const originalPrice = Number(
-              p.variants?.[0]?.price?.base || 
-              p.originalPrice || 
-              currentPrice
-            );
-            const discountPercentage = Number(
-              p.maxDiscountPercentage || 
-              p.variants?.[0]?.discountPercentage || 
-              (originalPrice > currentPrice ? Math.round(((originalPrice - currentPrice) / originalPrice) * 100) : 0)
-            );
-
-            const catName = p.category ? (typeof p.category === 'string' ? p.category : p.category.name || p.category.slug || '') : '';
-
-            const rInfo = getDeterministicRating(p._id || p.id || p.title || p.name || '');
-            const rawRating = typeof p.rating?.value === 'number' && p.rating.value > 0 
-              ? p.rating.value 
-              : (typeof p.rating === 'number' && p.rating > 0 
-                  ? p.rating 
-                  : (p.reviewSummary?.average && p.reviewSummary.average > 0 ? p.reviewSummary.average : rInfo.rating));
-            const ratingVal = Number(rawRating.toFixed(1));
-            const reviewsCount = Number(
-              (typeof p.rating?.count === 'number' && p.rating.count > 0 ? p.rating.count : undefined) ??
-              (typeof p.reviews === 'number' && p.reviews > 0 ? p.reviews : undefined) ??
-              (typeof p.reviewSummary?.count === 'number' && p.reviewSummary.count > 0 ? p.reviewSummary.count : undefined) ??
-              rInfo.reviews
-            );
-
-            mapped.push({
-              id: p._id || p.id,
-              slug: p.slug,
-              title: p.title || p.name || 'Product',
-              category: catName || 'General',
-              currentPrice,
-              originalPrice,
-              discountPercentage,
-              image: img,
-              rating: ratingVal,
-              reviews: reviewsCount,
-              inStock: (() => {
-                const totalStock = Array.isArray(p.variants) && p.variants.length > 0
-                  ? p.variants.reduce((sum: number, v: any) => {
-                      const q = v.inventory?.quantity ?? v.stock ?? v.availability?.ecomm?.quantity;
-                      return typeof q === 'number' ? sum + q : (v.inStock === false ? sum : sum + (typeof p.stock === 'number' ? p.stock : 1));
-                    }, 0)
-                  : (typeof p.stock === 'number' ? p.stock : undefined);
-                const out = p.inStock === false || (typeof totalStock === 'number' && totalStock <= 0) || p.availability?.ecomm?.inStock === false || p.status === 'out_of_stock' || p.status === 'OutOfStock';
-                return !out;
-              })(),
-              stock: typeof p.stock === 'number' ? p.stock : (Array.isArray(p.variants) && p.variants.length > 0 ? p.variants.reduce((s: number, v: any) => s + Number(v.inventory?.quantity ?? v.stock ?? 0), 0) : undefined),
-              tag: p.appliedTags?.[0] || p.tag,
-              isTopDeal: discountPercentage >= 50,
-            });
-          });
-
-          setApiProducts(mapped);
+      if (!isMounted) return;
+      const nextMap: Record<string, { products: ProductItem[]; total: number }> = {};
+      results.forEach((r) => {
+        if (r.status === 'fulfilled' && r.value.products.length > 0) {
+          nextMap[r.value.defId] = {
+            products: r.value.products,
+            total: Math.max(r.value.total, r.value.products.length),
+          };
         }
-      })
-      .catch((err) => {
-        console.warn('Failed to load real products for category sections:', err);
       });
+      setCategoryProductsMap(nextMap);
+    };
+
+    loadShowcase();
 
     return () => {
       isMounted = false;
     };
   }, []);
 
-  // Organize products strictly into the 13 categories (matched by category slug/name only)
+  // Organize products strictly into the 13 categories from backend /products/category/:slug
   const sectionsData = useMemo(() => {
-    const normalize = (val: string) =>
-      val.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-
     const rawSections = CANONICAL_13_CATEGORIES.map((def) => {
-      const normalizedTargets = new Set([
-        normalize(def.id),
-        normalize(def.name),
-        ...def.slugs.map(normalize),
-      ]);
-
-      const matched = apiProducts.filter((p) => {
-        const catNorm = normalize(p.category || '');
-        if (!catNorm) return false;
-        return normalizedTargets.has(catNorm);
-      });
+      const catBucket = categoryProductsMap[def.id];
+      const matched = catBucket?.products || [];
+      const totalCount = catBucket?.total ?? matched.length;
 
       // Look up category info by def.id, all category slugs, and sanitized name variations
       const catInfo =
@@ -362,7 +376,7 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
         ...def,
         order: catInfo?.order,
         tagline: categoryDescription,
-        badge: `${matched.length} ${matched.length === 1 ? 'PRODUCT' : 'PRODUCTS'}`,
+        badge: `${totalCount} ${totalCount === 1 ? 'PRODUCT' : 'PRODUCTS'}`,
         bannerDiscount,
         image: categoryCardImage,
         products: matched,
@@ -370,7 +384,7 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
     }).filter((s) => s.products.length > 0);
 
     return sortCategoriesByCanonicalSequence(rawSections);
-  }, [apiProducts, categoryInfoMap]);
+  }, [categoryProductsMap, categoryInfoMap]);
 
   const getCategoryIcon = (id: string) => {
     switch (id) {

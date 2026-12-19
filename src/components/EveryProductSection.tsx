@@ -38,13 +38,6 @@ export const EveryProductSection: React.FC<EveryProductSectionProps> = ({ onProd
     }, 2000);
   };
 
-  const handleBuyNow = (product: ProductItem) => {
-    addToCart(product, 1, { silent: true });
-    window.history.pushState(null, '', '/checkout');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   // Filter and sort products
   const filteredProducts = useMemo(() => {
     let list = ALL_PRODUCTS_CATALOG.filter((item) => {
@@ -257,14 +250,14 @@ export const EveryProductSection: React.FC<EveryProductSectionProps> = ({ onProd
                           </button>
                         </div>
                       ) : (
-                      <div className="grid grid-cols-2 gap-2">
+                      <div>
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleAddToCart(product);
                           }}
-                          className={`py-2 px-2 rounded-theme text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                          className={`w-full py-2 px-2 rounded-theme text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
                             isAdded
                               ? 'bg-[#A44101] text-white border-[#A44101]'
                               : 'bg-white hover:bg-slate-100 text-navy border-slate-300 hover:border-navy shadow-xs'
@@ -279,20 +272,9 @@ export const EveryProductSection: React.FC<EveryProductSectionProps> = ({ onProd
                           ) : (
                             <>
                               <ShoppingCart className="w-3.5 h-3.5 text-navy" />
-                              <span className="text-navy font-bold">Add Cart</span>
+                              <span className="text-navy font-bold">Add to Cart</span>
                             </>
                           )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleBuyNow(product);
-                          }}
-                          className="py-2 px-2 rounded-theme text-xs font-bold bg-navy hover:bg-navy-light text-white text-center flex items-center justify-center transition-colors shadow-xs cursor-pointer"
-                        >
-                          Buy Now
                         </button>
                       </div>
                       )}

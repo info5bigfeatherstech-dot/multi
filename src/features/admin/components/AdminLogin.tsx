@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Lock, 
   Mail, 
@@ -7,11 +7,42 @@ import {
   Store,
   Eye,
   EyeOff,
-  CheckCircle2
+  CheckCircle2,
+  ShieldAlert
 } from 'lucide-react';
 import { mockAdminStore, AdminUser } from '../mockAdminStore';
-import { adminAuthApi } from '../../../api';
+import { adminAuthApi, adminStaffApi } from '../../../api';
 import toast from 'react-hot-toast';
+
+const LOCKOUT_SEQUENCE = [0, 0, 0, 30, 60, 300];
+const getLockDuration = (n: number) => LOCKOUT_SEQUENCE[Math.min(n, LOCKOUT_SEQUENCE.length - 1)];
+const LOCK_STORAGE_KEY = 'lr_admin_lock';
+
+const readLock = () => {
+  try {
+    return JSON.parse(localStorage.getItem(LOCK_STORAGE_KEY) || 'null');
+  } catch {
+    return null;
+  }
+};
+const writeLock = (d: { failCount: number; unlocksAt: number }) => {
+  try {
+    localStorage.setItem(LOCK_STORAGE_KEY, JSON.stringify(d));
+  } catch {}
+};
+const clearLock = () => {
+  try {
+    localStorage.removeItem(LOCK_STORAGE_KEY);
+  } catch {}
+};
+const formatLockTime = (s: number) => {
+  if (s >= 60) {
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r > 0 ? `${m}m ${r}s` : `${m}m`;
+  }
+  return `${s}s`;
+};
 
 interface AdminLoginProps {
   onLoginSuccess: (user: AdminUser) => void;
@@ -28,12 +59,59 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [failCount, setFailCount] = useState(0);
+  const [lockSecondsLeft, setLockSecondsLeft] = useState(0);
+  const lockTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    const saved = readLock();
+    if (saved) {
+      const remaining = Math.ceil((saved.unlocksAt - Date.now()) / 1000);
+      if (remaining > 0) {
+        setFailCount(saved.failCount || 0);
+        setLockSecondsLeft(remaining);
+      } else {
+        clearLock();
+      }
+    }
+    return () => {
+      if (lockTimerRef.current) clearInterval(lockTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (lockTimerRef.current) clearInterval(lockTimerRef.current);
+    if (lockSecondsLeft > 0) {
+      lockTimerRef.current = setInterval(() => {
+        setLockSecondsLeft((s) => {
+          if (s <= 1) {
+            if (lockTimerRef.current) clearInterval(lockTimerRef.current);
+            clearLock();
+            return 0;
+          }
+          return s - 1;
+        });
+      }, 1000);
+    }
+    return () => {
+      if (lockTimerRef.current) clearInterval(lockTimerRef.current);
+    };
+  }, [lockSecondsLeft]);
+
+  const startLock = (newFailCount: number) => {
+    const duration = getLockDuration(newFailCount);
+    if (duration > 0) {
+      writeLock({ failCount: newFailCount, unlocksAt: Date.now() + duration * 1000 });
+      setLockSecondsLeft(duration);
+    }
+  };
 
   const cleanIdentifier = identifier.trim();
   const isPhone = /^[0-9+() -]{7,15}$/.test(cleanIdentifier);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (lockSecondsLeft > 0 || isLoading) return;
     setError(null);
 
     if (!cleanIdentifier) {
@@ -55,19 +133,38 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
       if (!accessToken || accessToken.split('.').length !== 3) {
         throw new Error('Admin login did not return a valid session');
       }
-      const backendUser = data?.user;
+      let backendUser = data?.user;
+      if (!backendUser?.permissions) {
+        try {
+          const me = await adminStaffApi.getMyProfile();
+          backendUser = { ...(backendUser || {}), ...(me?.staff || me?.user || me || {}) };
+        } catch {
+          // ignore optional profile enrichment failure
+        }
+      }
       const user: AdminUser = {
         id: backendUser?.id || backendUser?._id || 'admin_1',
         email: backendUser?.email || (isPhone ? `${cleanIdentifier}@phone.store` : cleanIdentifier),
         name: backendUser?.name || 'Admin Manager',
         role: (backendUser?.role as any) || 'admin',
+        permissions: backendUser?.permissions,
       };
+      clearLock();
+      setFailCount(0);
+      setLockSecondsLeft(0);
       mockAdminStore.login(user.email, password, user);
       setIsLoading(false);
       onLoginSuccess(user);
       return;
     } catch (err: any) {
-      const friendlyError = "Your email or password, either of it is wrong. Please check and try again.";
+      const newFail = failCount + 1;
+      const duration = getLockDuration(newFail);
+      setFailCount(newFail);
+      startLock(newFail);
+      const friendlyError =
+        duration > 0
+          ? `Too many failed attempts. Locked for ${formatLockTime(duration)}.`
+          : err?.message || 'Your email or password, either of it is wrong. Please check and try again.';
       setError(friendlyError);
       toast.error(friendlyError, {
         duration: 4000,
@@ -77,6 +174,10 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
       return;
     }
   };
+
+  const isLocked = lockSecondsLeft > 0;
+  const attemptsLeft = Math.max(0, 3 - failCount);
+  const showWarning = failCount > 0 && failCount < 3 && !isLocked;
 
   return (
     <div className="min-h-screen relative flex flex-col justify-center items-center p-4 sm:p-6 lg:p-8 font-sans antialiased select-none overflow-hidden bg-white text-slate-800">
@@ -227,10 +328,24 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               </span>
             </div>
 
+            {/* Lockout / Warning Banners */}
+            {isLocked && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                <span>Account temporarily locked. Try again in {formatLockTime(lockSecondsLeft)}.</span>
+              </div>
+            )}
+            {showWarning && (
+              <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 shrink-0 text-[#A44101]" />
+                <span>{attemptsLeft} attempt{attemptsLeft === 1 ? '' : 's'} remaining before temporary lockout.</span>
+              </div>
+            )}
+
             {/* Submit Primary CTA */}
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || isLocked}
               className="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-[#A44101] to-[#BD4E04] hover:from-[#8C3701] hover:to-[#A44101] text-white text-sm font-bold shadow-md shadow-[#A44101]/25 hover:shadow-lg hover:shadow-[#A44101]/35 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
             >
               {isLoading ? (

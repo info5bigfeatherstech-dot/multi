@@ -26,6 +26,7 @@ import { AdminSupportTicketsView } from './components/AdminSupportTicketsView';
 import { AdminSameDayOrdersPanel } from '../sameDayDelivery';
 
 import { refreshAdminAccessToken, clearAdminTokens } from '../../api';
+import { canAccessAdminTab, getDefaultAdminTabForRole } from './roles';
 
 interface AdminAppProps {
   onBackToStore?: () => void;
@@ -147,11 +148,26 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
     };
   }, [currentUser]);
 
+  // Enforce role-based access: redirect if currentTab is not permitted for the signed-in staff role
+  useEffect(() => {
+    if (!currentUser) return;
+    if (!canAccessAdminTab(currentUser.role, currentTab, currentUser.permissions)) {
+      const fallbackTab = getDefaultAdminTabForRole(currentUser.role, currentUser.permissions) as AdminTab;
+      if (fallbackTab !== currentTab) {
+        setCurrentTab(fallbackTab);
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(null, '', `/admin/${fallbackTab}`);
+        }
+      }
+    }
+  }, [currentUser, currentTab]);
+
   const handleLoginSuccess = (user: AdminUser) => {
     setCurrentUser(user);
-    setCurrentTab('dashboard');
+    const defaultTab = getDefaultAdminTabForRole(user.role, user.permissions) as AdminTab;
+    setCurrentTab(defaultTab);
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', '/admin/dashboard');
+      window.history.pushState(null, '', `/admin/${defaultTab}`);
     }
   };
 
@@ -238,6 +254,9 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
   };
 
   const handleSelectTab = (tab: AdminTab) => {
+    if (currentUser && !canAccessAdminTab(currentUser.role, tab, currentUser.permissions)) {
+      return;
+    }
     setCurrentTab(tab);
     if (typeof window !== 'undefined') {
       window.history.pushState(null, '', `/admin/${tab}`);

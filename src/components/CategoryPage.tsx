@@ -8,7 +8,6 @@ import {
   RotateCcw, 
   Headphones, 
   ChevronDown, 
-  Zap, 
   ArrowUpDown, 
   IndianRupee, 
   Package, 
@@ -167,7 +166,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
   categoryId,
   initialSubcategory,
   onSelectProduct,
-  onGoToCheckout,
+  onGoToCheckout: _onGoToCheckout,
   onBackToHome,
 }) => {
   const { addToCart } = useCart();
@@ -390,8 +389,43 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
       params.sort = sortMap[sortBy] || sortBy;
     }
 
+    const isSpecificCategory = Boolean(categoryId && categoryId !== 'all' && categoryId !== 'explore-all');
+
+    const resolveCategorySlug = () => {
+      const raw = (categoryId || '').trim();
+      const norm = raw.toLowerCase();
+      const slugified = norm.replace(/[^a-z0-9]+/g, '-');
+      if (Array.isArray(backendCategories) && backendCategories.length > 0) {
+        const found = backendCategories.find((c: any) => {
+          const cId = String(c._id || c.id || '');
+          const cSlug = String(c.slug || '').toLowerCase();
+          const cName = String(c.name || '').toLowerCase();
+          return (
+            cId === raw ||
+            cSlug === norm ||
+            cSlug === slugified ||
+            cName === norm ||
+            cName.replace(/[^a-z0-9]+/g, '-') === slugified
+          );
+        });
+        if (found?.slug) return String(found.slug);
+      }
+      return slugified || norm;
+    };
+
     const timer = setTimeout(() => {
-      storefrontProductsApi.getAll(params)
+      const requestPromise = isSpecificCategory
+        ? (() => {
+            const tags: string[] = [];
+            if (filterSale) tags.push('on_sale');
+            if (filterTodaysDeals) tags.push('today-arrival');
+            const catParams: Record<string, any> = { page, limit: 250 };
+            if (tags.length > 0) catParams.tags = tags.join(',');
+            return storefrontProductsApi.getByCategory(resolveCategorySlug(), catParams);
+          })()
+        : storefrontProductsApi.getAll(params);
+
+      requestPromise
         .then((res: any) => {
           if (!isMounted) return;
           const list = Array.isArray(res?.products)
@@ -556,13 +590,10 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
     return subTerms.some((term) => text.includes(term));
   };
 
-  // Products strictly matching the active category
+  // Products returned directly for the active category from /products/category/:slug
   const categoryProducts = useMemo(() => {
-    if (!categoryId || categoryId === 'all' || categoryId === 'explore-all') {
-      return apiProducts;
-    }
-    return apiProducts.filter((p) => doesProductMatchCategory(p, categoryId));
-  }, [apiProducts, categoryId]);
+    return apiProducts;
+  }, [apiProducts]);
 
   // Pre-calculated filter counts for real-time badges
   const filterCounts = useMemo(() => {
@@ -670,10 +701,96 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
     );
   };
 
-  // Products returned directly for the active category
+  // Frontend filtering & sorting (matching Offerwale Baba CatProducts.jsx)
   const filteredProducts = useMemo(() => {
-    return categoryProducts;
-  }, [categoryProducts]);
+    let list = [...categoryProducts];
+
+    if (selectedSubcategories.length > 0) {
+      list = list.filter((p) =>
+        selectedSubcategories.some((sub) => matchesSubcategory(p, sub))
+      );
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      list = list.filter((p) => {
+        const hay = `${p.title || ''} ${p.category || ''} ${p.tag || ''} ${(p as any).description || ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+    }
+
+    const minP = priceMin !== '' && !isNaN(Number(priceMin)) ? Number(priceMin) : null;
+    const maxP = priceMax !== '' && !isNaN(Number(priceMax)) ? Number(priceMax) : null;
+    if (minP !== null) {
+      list = list.filter((p) => p.currentPrice >= minP);
+    }
+    if (maxP !== null) {
+      list = list.filter((p) => p.currentPrice <= maxP);
+    }
+
+    if (selectedRatings.length > 0) {
+      const minR = Math.min(...selectedRatings);
+      list = list.filter((p) => (p.rating || 0) >= minR);
+    }
+
+    if (selectedDiscounts.length > 0) {
+      const minD = Math.min(...selectedDiscounts);
+      list = list.filter((p) => (p.discountPercentage || 0) >= minD);
+    }
+
+    if (inStockOnly) {
+      list = list.filter((p) => p.inStock !== false);
+    }
+
+    if (filterTodaysDeals) {
+      list = list.filter((p) => Boolean(p.isTopDeal) || (p.tag && /deal|today/i.test(p.tag)));
+    }
+
+    if (filterNewArrivals) {
+      list = list.filter((p) => (p.tag && /new|launch|latest/i.test(p.tag)) || p.id.startsWith('na-'));
+    }
+
+    if (filterBestSellers) {
+      list = list.filter((p) => (p.tag && /best|bestseller|top/i.test(p.tag)) || p.reviews >= 80 || p.rating >= 4.7);
+    }
+
+    if (filterSale) {
+      list = list.filter((p) => p.discountPercentage > 0 || (p.tag && /sale/i.test(p.tag)) || p.originalPrice > p.currentPrice);
+    }
+
+    switch (sortBy) {
+      case 'price-low':
+        list.sort((a, b) => a.currentPrice - b.currentPrice);
+        break;
+      case 'price-high':
+        list.sort((a, b) => b.currentPrice - a.currentPrice);
+        break;
+      case 'discount':
+        list.sort((a, b) => (b.discountPercentage || 0) - (a.discountPercentage || 0));
+        break;
+      case 'rating':
+        list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        break;
+      default:
+        break;
+    }
+
+    return list;
+  }, [
+    categoryProducts,
+    selectedSubcategories,
+    searchQuery,
+    priceMin,
+    priceMax,
+    selectedRatings,
+    selectedDiscounts,
+    inStockOnly,
+    filterTodaysDeals,
+    filterNewArrivals,
+    filterBestSellers,
+    filterSale,
+    sortBy,
+  ]);
 
   const displayedProducts = useMemo(() => {
     return filteredProducts.slice(0, visibleCount);
@@ -686,14 +803,6 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
     setTimeout(() => {
       setAddedIds((prev) => ({ ...prev, [product.id]: false }));
     }, 2000);
-  };
-
-  const handleBuyNow = (product: ProductItem, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    addToCart(product);
-    if (onGoToCheckout) {
-      onGoToCheckout();
-    }
   };
 
   const toggleWishlist = (productId: string, e?: React.MouseEvent) => {
@@ -1670,27 +1779,18 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
                               </button>
                             </div>
                           ) : (
-                            <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                            <div className="pt-0.5">
                             <button
                               type="button"
                               onClick={(e) => handleAddToCart(product, e)}
-                              className={`py-1.5 sm:py-2 px-1 rounded-lg text-[11px] sm:text-xs font-black transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                              className={`w-full py-1.5 sm:py-2 px-1 rounded-lg text-[11px] sm:text-xs font-black transition-all flex items-center justify-center gap-1 cursor-pointer ${
                                 isAdded
                                   ? 'bg-emerald-600 text-white'
                                   : 'bg-navy hover:bg-[#0c1a2d] text-white shadow-2xs'
                               }`}
                             >
                               <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                              <span className="truncate">{isAdded ? 'Added' : 'Add'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => handleBuyNow(product, e)}
-                              className="py-1.5 sm:py-2 px-1 rounded-lg text-[11px] sm:text-xs font-black bg-[#A44101] hover:bg-[#8C3701] text-white transition-all shadow-2xs flex items-center justify-center gap-1 cursor-pointer active:scale-95"
-                            >
-                              <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current shrink-0" />
-                              <span className="truncate">Buy Now</span>
+                              <span className="truncate">{isAdded ? 'Added' : 'Add to Cart'}</span>
                             </button>
                           </div>
                           )}

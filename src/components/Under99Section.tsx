@@ -18,7 +18,6 @@ import {
 import { UNDER_99_PRODUCTS, ProductItem } from '../data/storeData';
 import { fetchPincodeDetailsFromApi } from '../utils/pincodeApi';
 import { getWishlistIds, toggleWishlistItem } from '../utils/wishlistStorage';
-import { useCart } from '../context/CartContext';
 import { toast } from 'react-hot-toast';
 
 interface Under99SectionProps {
@@ -26,7 +25,6 @@ interface Under99SectionProps {
 }
 
 export const Under99Section: React.FC<Under99SectionProps> = ({ onProductClick }) => {
-  const { addToCart } = useCart();
   const [selectedMaxPrice, setSelectedMaxPrice] = useState<number>(99);
   const [addedItemIds, setAddedItemIds] = useState<{ [key: string]: boolean }>({});
   const [wishlistIds, setWishlistIds] = useState<{ [key: string]: boolean }>(() => {
@@ -93,13 +91,6 @@ export const Under99Section: React.FC<Under99SectionProps> = ({ onProductClick }
         icon: '🤍',
       });
     }
-  };
-
-  const handleQuickBuy = (product: ProductItem) => {
-    addToCart(product, 1, { silent: true });
-    window.history.pushState(null, '', '/checkout');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handlePincodeChange = async (pin: string) => {
@@ -321,7 +312,7 @@ export const Under99Section: React.FC<Under99SectionProps> = ({ onProductClick }
                       </button>
                     </div>
                   ) : (
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="pt-1">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -345,18 +336,6 @@ export const Under99Section: React.FC<Under99SectionProps> = ({ onProductClick }
                           <span>Add to Cart</span>
                         </>
                       )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleQuickBuy(product);
-                      }}
-                      className="w-full py-2.5 px-2 rounded-xl text-xs font-black transition-all bg-[#A44101] hover:bg-[#8C3701] text-white shadow-xs flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <span>Buy Now</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                   )}

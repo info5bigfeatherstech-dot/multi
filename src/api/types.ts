@@ -328,7 +328,13 @@ export interface AdminAnalyticsSummary {
   conversionRate: number;
 }
 
-export type StaffRole = 'admin' | 'product_manager' | 'order_manager' | 'marketing_manager';
+export type StaffRole =
+  | 'admin'
+  | 'product_manager'
+  | 'order_manager'
+  | 'marketing_manager'
+  | 'inventory_manager'
+  | 'packing_viewer';
 
 export interface PermissionAction {
   read: boolean;

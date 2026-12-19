@@ -7,7 +7,17 @@ export interface AdminUser {
   id: string;
   name: string;
   email: string;
-  role: 'admin' | 'manager' | 'operator';
+  role:
+    | 'admin'
+    | 'product_manager'
+    | 'order_manager'
+    | 'marketing_manager'
+    | 'inventory_manager'
+    | 'packing_viewer'
+    | 'manager'
+    | 'operator'
+    | string;
+  permissions?: Record<string, any>;
   avatar?: string;
 }
 

@@ -487,8 +487,8 @@ apiClient.interceptors.response.use(
 
     const status = error.response?.status;
 
-    // Handle Admin Auth Session Expired or Forbidden (401 or 403)
-    if (isAdminRoute && (status === 401 || status === 403)) {
+    // Handle Admin Auth Session Expired (401). Note: 403 means role lacks permission for that specific endpoint; do not log out.
+    if (isAdminRoute && status === 401) {
       if (!isLoginOrRefreshRoute && originalConfig && !originalConfig._retryAdminAuth) {
         originalConfig._retryAdminAuth = true;
         const freshToken = await refreshAdminAccessToken();

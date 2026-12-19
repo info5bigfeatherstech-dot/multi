@@ -278,6 +278,24 @@ export const storefrontProductsApi = {
       throw new Error(normalizeApiError(err));
     }
   },
+  getByCategory: async (
+    slug: string,
+    params?: {
+      page?: number;
+      limit?: number;
+      tags?: string;
+      [key: string]: any;
+    }
+  ) => {
+    try {
+      const res = await apiClient.get(`/products/category/${encodeURIComponent(slug)}`, { params });
+      return res.data?.data && typeof res.data.data === 'object' && !Array.isArray(res.data.data) && (res.data.data.products || res.data.data.items)
+        ? res.data.data
+        : (res.data?.data || res.data);
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
   search: async (q: string, limit = 12) => {
     try {
       const res = await apiClient.get("/products/search", { params: { q, limit } });

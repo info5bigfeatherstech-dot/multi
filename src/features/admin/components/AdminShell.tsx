@@ -42,6 +42,7 @@ import {
   Heart
 } from 'lucide-react';
 import { AdminUser, mockAdminStore } from '../mockAdminStore';
+import { canAccessAdminTab, getRoleLabel, isInventoryManagerRole } from '../roles';
 import {
   adminOrdersApi,
   adminProductsApi,
@@ -267,6 +268,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   onVisitStore,
   children,
 }) => {
+  const can = (tab: string) => canAccessAdminTab(currentUser?.role, tab, currentUser?.permissions);
+  const isInventoryOnly = isInventoryManagerRole(currentUser?.role);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProductsExpanded, setIsProductsExpanded] = useState(true);
   const [isArchivedExpanded, setIsArchivedExpanded] = useState(true);
@@ -298,14 +301,14 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     const fetchCounts = async () => {
       try {
         const [ordRes, prodRes, anaRes, archRes, revRes, retRes, rtoRes, oosRes] = await Promise.allSettled([
-          adminOrdersApi.getSummary(),
-          adminProductsApi.getAll({ limit: 1 }),
-          adminAnalyticsApi.getSummary('30d'),
-          adminProductsApi.getArchived({ limit: 1 }),
-          adminReviewsApi.list({ limit: 100 }),
-          adminReturnsApi.listRequests({ status: 'requested', limit: 1 }),
-          adminRtoApi.getOrders({ limit: 1 }),
-          adminOosInquiriesApi.list({ status: 'pending', limit: 1 }),
+          can('orders') ? adminOrdersApi.getSummary() : Promise.resolve(null),
+          can('products-all') ? adminProductsApi.getAll({ limit: 1 }) : Promise.resolve(null),
+          can('analytics') ? adminAnalyticsApi.getSummary('30d') : Promise.resolve(null),
+          can('products-archived') ? adminProductsApi.getArchived({ limit: 1 }) : Promise.resolve(null),
+          can('reviews') ? adminReviewsApi.list({ limit: 100 }) : Promise.resolve(null),
+          can('returns') ? adminReturnsApi.listRequests({ status: 'requested', limit: 1 }) : Promise.resolve(null),
+          can('rto') ? adminRtoApi.getOrders({ limit: 1 }) : Promise.resolve(null),
+          can('outofstock-query') ? adminOosInquiriesApi.list({ status: 'pending', limit: 1 }) : Promise.resolve(null),
         ]);
 
         let ordersCount = counts.orders;
@@ -628,246 +631,297 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               /* Standard Admin Categories Navigation */
               <div className="space-y-5 animate-fadeIn">
                 {/* CATEGORY 1: Overview */}
-                <div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block px-2.5 mb-1.5">
-                    Overview
-                  </span>
-                  <div className="space-y-1">
-                    <SidebarNavItem
-                      icon={LayoutDashboard}
-                      label="Dashboard"
-                      isActive={currentTab === 'dashboard'}
-                      onClick={() => handleTabClick('dashboard')}
-                    />
+                {can('dashboard') && (
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block px-2.5 mb-1.5">
+                      Overview
+                    </span>
+                    <div className="space-y-1">
+                      <SidebarNavItem
+                        icon={LayoutDashboard}
+                        label="Dashboard"
+                        isActive={currentTab === 'dashboard'}
+                        onClick={() => handleTabClick('dashboard')}
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* CATEGORY 2: Operations */}
+                {(can('orders') ||
+                  can('same-day-orders') ||
+                  can('returns') ||
+                  can('rto') ||
+                  can('outofstock-query') ||
+                  can('products-all') ||
+                  can('analytics') ||
+                  can('products-archived') ||
+                  can('reviews')) && (
                 <div>
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block px-2.5 mb-1.5">
                     Operations
                   </span>
                   <div className="space-y-1">
-                    <SidebarNavItem
-                      icon={ShoppingBag}
-                      label="Orders"
-                      isActive={currentTab === 'orders'}
-                      onClick={() => handleTabClick('orders')}
-                    />
-                    <SidebarNavItem
-                      icon={Zap}
-                      label="Same Day"
-                      isActive={currentTab === 'same-day-orders'}
-                      onClick={() => handleTabClick('same-day-orders')}
-                    />
+                    {can('orders') && (
+                      <SidebarNavItem
+                        icon={ShoppingBag}
+                        label="Orders"
+                        isActive={currentTab === 'orders'}
+                        onClick={() => handleTabClick('orders')}
+                      />
+                    )}
+                    {can('same-day-orders') && (
+                      <SidebarNavItem
+                        icon={Zap}
+                        label="Same Day"
+                        isActive={currentTab === 'same-day-orders'}
+                        onClick={() => handleTabClick('same-day-orders')}
+                      />
+                    )}
 
                     {/* Returns & Refunds */}
-                    <SidebarNavItem
-                      icon={RotateCcw}
-                      label="Returns & Refunds"
-                      isActive={currentTab === 'returns'}
-                      onClick={() => handleTabClick('returns')}
-                    />
+                    {can('returns') && (
+                      <SidebarNavItem
+                        icon={RotateCcw}
+                        label="Returns & Refunds"
+                        isActive={currentTab === 'returns'}
+                        onClick={() => handleTabClick('returns')}
+                      />
+                    )}
 
                     {/* RTO */}
-                    <SidebarNavItem
-                      icon={Truck}
-                      label="RTO"
-                      isActive={currentTab === 'rto'}
-                      onClick={() => handleTabClick('rto')}
-                    />
+                    {can('rto') && (
+                      <SidebarNavItem
+                        icon={Truck}
+                        label="RTO"
+                        isActive={currentTab === 'rto'}
+                        onClick={() => handleTabClick('rto')}
+                      />
+                    )}
 
                     {/* Out of Stock Query */}
-                    <SidebarNavItem
-                      icon={AlertTriangle}
-                      label="Out of Stock Query"
-                      isActive={currentTab === 'outofstock-query' || currentTab === 'outofstock'}
-                      onClick={() => handleTabClick('outofstock-query')}
-                    />
+                    {can('outofstock-query') && (
+                      <SidebarNavItem
+                        icon={AlertTriangle}
+                        label="Out of Stock Query"
+                        isActive={currentTab === 'outofstock-query' || currentTab === 'outofstock'}
+                        onClick={() => handleTabClick('outofstock-query')}
+                      />
+                    )}
 
                     {/* Products (Collapsible Hierarchy) */}
-                    <div className="space-y-1">
-                      <SidebarCollapsibleHeader
-                        icon={Package}
-                        label="Products"
-                        isExpanded={isProductsExpanded}
-                        onToggle={() => setIsProductsExpanded(!isProductsExpanded)}
-                      />
+                    {can('products-all') && (
+                      <div className="space-y-1">
+                        <SidebarCollapsibleHeader
+                          icon={Package}
+                          label="Products"
+                          isExpanded={isProductsExpanded}
+                          onToggle={() => setIsProductsExpanded(!isProductsExpanded)}
+                        />
 
-                      {isProductsExpanded && (
-                        <div className="border-l-2 border-orange-200/70 ml-6 pl-3 space-y-1 my-1">
-                          <SidebarSubItem
-                            icon={Box}
-                            label="All Products"
-                            isActive={currentTab === 'products' || currentTab === 'products-all'}
-                            onClick={() => handleTabClick('products-all')}
-                          />
+                        {isProductsExpanded && (
+                          <div className="border-l-2 border-orange-200/70 ml-6 pl-3 space-y-1 my-1">
+                            {!isInventoryOnly && (
+                              <>
+                                <SidebarSubItem
+                                  icon={Box}
+                                  label="All Products"
+                                  isActive={currentTab === 'products' || currentTab === 'products-all'}
+                                  onClick={() => handleTabClick('products-all')}
+                                />
 
-                          <SidebarSubItem
-                            icon={FolderTree}
-                            label="Categories"
-                            isActive={currentTab === 'products-categories'}
-                            onClick={() => handleTabClick('products-categories')}
-                          />
+                                <SidebarSubItem
+                                  icon={FolderTree}
+                                  label="Categories"
+                                  isActive={currentTab === 'products-categories'}
+                                  onClick={() => handleTabClick('products-categories')}
+                                />
 
-                          <SidebarSubItem
-                            icon={Tag}
-                            label="Labels"
-                            isActive={currentTab === 'products-labels'}
-                            onClick={() => handleTabClick('products-labels')}
-                          />
+                                <SidebarSubItem
+                                  icon={Tag}
+                                  label="Labels"
+                                  isActive={currentTab === 'products-labels'}
+                                  onClick={() => handleTabClick('products-labels')}
+                                />
+                              </>
+                            )}
 
-                          <SidebarSubItem
-                            icon={Boxes}
-                            label="Inventory"
-                            isActive={currentTab === 'products-inventory' || currentTab === 'outofstock'}
-                            onClick={() => handleTabClick('products-inventory')}
-                          />
-                        </div>
-                      )}
-                    </div>
+                            <SidebarSubItem
+                              icon={Boxes}
+                              label="Inventory"
+                              isActive={currentTab === 'products-inventory' || currentTab === 'outofstock'}
+                              onClick={() => handleTabClick('products-inventory')}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Store Analytics */}
-                    <SidebarNavItem
-                      icon={BarChart3}
-                      label="Store Analytics"
-                      isActive={currentTab === 'analytics'}
-                      onClick={() => handleTabClick('analytics')}
-                    />
+                    {can('analytics') && (
+                      <SidebarNavItem
+                        icon={BarChart3}
+                        label="Store Analytics"
+                        isActive={currentTab === 'analytics'}
+                        onClick={() => handleTabClick('analytics')}
+                      />
+                    )}
 
                     {/* Archived (Collapsible Hierarchy) */}
-                    <div className="space-y-1">
-                      <SidebarCollapsibleHeader
-                        icon={Archive}
-                        label="Archived"
-                        isExpanded={isArchivedExpanded}
-                        onToggle={() => setIsArchivedExpanded(!isArchivedExpanded)}
-                      />
+                    {can('products-archived') && (
+                      <div className="space-y-1">
+                        <SidebarCollapsibleHeader
+                          icon={Archive}
+                          label="Archived"
+                          isExpanded={isArchivedExpanded}
+                          onToggle={() => setIsArchivedExpanded(!isArchivedExpanded)}
+                        />
 
-                      {isArchivedExpanded && (
-                        <div className="border-l-2 border-orange-200/70 ml-6 pl-3 space-y-1 my-1">
-                          <SidebarSubItem
-                            icon={Box}
-                            label="Archived Products"
-                            isActive={currentTab === 'products-archived' || currentTab === 'archived'}
-                            onClick={() => handleTabClick('products-archived')}
-                          />
-                        </div>
-                      )}
-                    </div>
+                        {isArchivedExpanded && (
+                          <div className="border-l-2 border-orange-200/70 ml-6 pl-3 space-y-1 my-1">
+                            <SidebarSubItem
+                              icon={Box}
+                              label="Archived Products"
+                              isActive={currentTab === 'products-archived' || currentTab === 'archived'}
+                              onClick={() => handleTabClick('products-archived')}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {/* Reviews (Collapsible Hierarchy) */}
-                    <div className="space-y-1">
-                      <SidebarCollapsibleHeader
-                        icon={Star}
-                        label="Reviews"
-                        isExpanded={isReviewsExpanded}
-                        onToggle={() => setIsReviewsExpanded(!isReviewsExpanded)}
-                      />
+                    {can('reviews') && (
+                      <div className="space-y-1">
+                        <SidebarCollapsibleHeader
+                          icon={Star}
+                          label="Reviews"
+                          isExpanded={isReviewsExpanded}
+                          onToggle={() => setIsReviewsExpanded(!isReviewsExpanded)}
+                        />
 
-                      {isReviewsExpanded && (
-                        <div className="border-l-2 border-orange-200/70 ml-6 pl-3 space-y-1 my-1">
-                          <SidebarSubItem
-                            icon={MessageSquare}
-                            label="Customer Submissions"
-                            isActive={currentTab === 'reviews-customer' || currentTab === 'reviews-submissions'}
-                            onClick={() => handleTabClick('reviews-submissions')}
-                          />
+                        {isReviewsExpanded && (
+                          <div className="border-l-2 border-orange-200/70 ml-6 pl-3 space-y-1 my-1">
+                            <SidebarSubItem
+                              icon={MessageSquare}
+                              label="Customer Submissions"
+                              isActive={currentTab === 'reviews-customer' || currentTab === 'reviews-submissions'}
+                              onClick={() => handleTabClick('reviews-submissions')}
+                            />
 
-                          <SidebarSubItem
-                            icon={Sparkles}
-                            label="Generated Reviews"
-                            isActive={currentTab === 'reviews-generated'}
-                            onClick={() => handleTabClick('reviews-generated')}
-                          />
+                            <SidebarSubItem
+                              icon={Sparkles}
+                              label="Generated Reviews"
+                              isActive={currentTab === 'reviews-generated'}
+                              onClick={() => handleTabClick('reviews-generated')}
+                            />
 
-                          <SidebarSubItem
-                            icon={Star}
-                            label="All Product Reviews"
-                            isActive={currentTab === 'reviews' || currentTab === 'reviews-product'}
-                            onClick={() => handleTabClick('reviews-product')}
-                          />
+                            <SidebarSubItem
+                              icon={Star}
+                              label="All Product Reviews"
+                              isActive={currentTab === 'reviews' || currentTab === 'reviews-product'}
+                              onClick={() => handleTabClick('reviews-product')}
+                            />
 
-                          <SidebarSubItem
-                            icon={ShieldCheck}
-                            label="Moderation Queue"
-                            isActive={currentTab === 'reviews-management'}
-                            onClick={() => handleTabClick('reviews-management')}
-                          />
+                            <SidebarSubItem
+                              icon={ShieldCheck}
+                              label="Moderation Queue"
+                              isActive={currentTab === 'reviews-management'}
+                              onClick={() => handleTabClick('reviews-management')}
+                            />
 
-                          <SidebarSubItem
-                            icon={BarChart2}
-                            label="Star Analytics"
-                            isActive={currentTab === 'reviews-reports'}
-                            onClick={() => handleTabClick('reviews-reports')}
-                          />
-                        </div>
-                      )}
-                    </div>
+                            <SidebarSubItem
+                              icon={BarChart2}
+                              label="Star Analytics"
+                              isActive={currentTab === 'reviews-reports'}
+                              onClick={() => handleTabClick('reviews-reports')}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
+                )}
 
                 {/* CATEGORY 3: Growth */}
+                {(can('leads') ||
+                  can('marketing') ||
+                  can('bulk-inquiries') ||
+                  can('gift-customization') ||
+                  can('support-tickets')) && (
                 <div>
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block px-2.5 mb-1.5">
                     Growth
                   </span>
                   <div className="space-y-1">
-                    <SidebarNavItem
-                      icon={Users}
-                      label="Customer Leads"
-                      isActive={currentTab === 'leads'}
-                      onClick={() => handleTabClick('leads')}
-                    />
+                    {can('leads') && (
+                      <>
+                        <SidebarNavItem
+                          icon={Users}
+                          label="Customer Leads"
+                          isActive={currentTab === 'leads'}
+                          onClick={() => handleTabClick('leads')}
+                        />
 
-                    <SidebarNavItem
-                      icon={ShoppingCart}
-                      label="Abandoned Carts"
-                      isActive={currentTab === 'abandoned'}
-                      onClick={() => handleTabClick('abandoned')}
-                    />
+                        <SidebarNavItem
+                          icon={ShoppingCart}
+                          label="Abandoned Carts"
+                          isActive={currentTab === 'abandoned'}
+                          onClick={() => handleTabClick('abandoned')}
+                        />
 
-                    <SidebarNavItem
-                      icon={Heart}
-                      label="Wishlists"
-                      isActive={currentTab === 'wishlists'}
-                      onClick={() => handleTabClick('wishlists')}
-                    />
+                        <SidebarNavItem
+                          icon={Heart}
+                          label="Wishlists"
+                          isActive={currentTab === 'wishlists'}
+                          onClick={() => handleTabClick('wishlists')}
+                        />
+                      </>
+                    )}
 
-                    <SidebarNavItem
-                      icon={Ticket}
-                      label="Marketing & Coupons"
-                      isActive={currentTab === 'marketing'}
+                    {can('marketing') && (
+                      <SidebarNavItem
+                        icon={Ticket}
+                        label="Marketing & Coupons"
+                        isActive={currentTab === 'marketing'}
+                        onClick={() => handleTabClick('marketing')}
+                      />
+                    )}
 
-                      onClick={() => handleTabClick('marketing')}
+                    {can('bulk-inquiries') && (
+                      <SidebarNavItem
+                        icon={Layers}
+                        label="Bulk Inquiries"
+                        isActive={currentTab === 'bulk-inquiries'}
+                        onClick={() => handleTabClick('bulk-inquiries')}
+                      />
+                    )}
 
-                    />
+                    {can('gift-customization') && (
+                      <SidebarNavItem
+                        icon={Gift}
+                        label="Gift Customization"
+                        isActive={currentTab === 'gift-customization'}
+                        onClick={() => handleTabClick('gift-customization')}
+                      />
+                    )}
 
-                    <SidebarNavItem
-                      icon={Layers}
-                      label="Bulk Inquiries"
-                      isActive={currentTab === 'bulk-inquiries'}
-                      onClick={() => handleTabClick('bulk-inquiries')}
-                    />
-
-                    <SidebarNavItem
-                      icon={Gift}
-                      label="Gift Customization"
-                      isActive={currentTab === 'gift-customization'}
-                      onClick={() => handleTabClick('gift-customization')}
-                    />
-
-                    <SidebarNavItem
-                      icon={MessageSquare}
-                      label="Support Tickets"
-                      isActive={currentTab === 'support-tickets'}
-                      onClick={() => handleTabClick('support-tickets')}
-                    />
+                    {can('support-tickets') && (
+                      <SidebarNavItem
+                        icon={MessageSquare}
+                        label="Support Tickets"
+                        isActive={currentTab === 'support-tickets'}
+                        onClick={() => handleTabClick('support-tickets')}
+                      />
+                    )}
                   </div>
                 </div>
+                )}
 
                 
                 {/* CATEGORY: Dropshipper Channel */}
+                {can('dropshippers') && (
                 <div className="space-y-1">
                   <SidebarCollapsibleHeader
                     icon={ShieldCheck}
@@ -916,8 +970,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* CATEGORY 4: Team & Access */}
+                {can('staff') && (
                 <div>
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block px-2.5 mb-1.5">
                     Team & Access
@@ -938,8 +994,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                     />
                   </div>
                 </div>
+                )}
 
                 {/* Store Settings Trigger */}
+                {can('settings-controls') && (
                 <div className="pt-2 border-t border-slate-200">
                   <button
                     type="button"
@@ -957,6 +1015,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                     <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors" />
                   </button>
                 </div>
+                )}
               </div>
             )}
           </div>
@@ -975,7 +1034,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
                     {currentUser.name}
                   </span>
                   <span className="text-[10px] text-slate-500 block truncate">
-                    {currentUser.email}
+                    {getRoleLabel(currentUser.role)} · {currentUser.email}
                   </span>
                 </div>
               </div>
