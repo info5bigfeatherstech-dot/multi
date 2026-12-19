@@ -1556,7 +1556,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-5 min-[1280px]:grid-cols-5 gap-2.5 sm:gap-3 lg:gap-3.5">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-3 lg:gap-4">
                 {displayedProducts.map((product) => {
                   const isWishlisted = !!wishlistIds[product.id];
                   const isAdded = !!addedIds[product.id];

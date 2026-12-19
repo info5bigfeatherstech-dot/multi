@@ -285,7 +285,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
             DESKTOP 3-COLUMN HERO LAYOUT:
             [ Left: Explore By Category ]  [ Center: Banner Carousel ]  [ Right: Value Proposition Cards ]
            ========================================================================= */}
-        <div className="grid grid-cols-1 lg:grid-cols-[250px_1fr_240px] xl:grid-cols-[270px_1fr_250px] gap-3.5 xl:gap-4 items-stretch lg:h-[490px] xl:h-[510px]">
+        <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[270px_1fr_250px] gap-3.5 xl:gap-4 items-stretch lg:h-[460px] xl:h-[510px]">
           
           {/* 1. LEFT OF HERO: "Explore By Category" Sidebar (Desktop) */}
           <aside
@@ -544,9 +544,9 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
             </div>
           </div>
 
-          {/* 3. RIGHT OF HERO: Value Proposition Cards (Desktop) */}
+          {/* 3. RIGHT OF HERO: Value Proposition Cards (Large Desktop xl+) */}
           <aside
-            className="hidden lg:flex flex-col justify-between gap-3 h-full"
+            className="hidden xl:flex flex-col justify-between gap-3 h-full"
             aria-label="Store Value Guarantees"
           >
             {/* Card 1: Direct Factory Price */}
@@ -644,10 +644,10 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
         </div>
 
         {/* =========================================================================
-            TRUST & VALUE PROPOSITION STRIP (Mobile & Tablet < lg screens)
+            TRUST & VALUE PROPOSITION STRIP (Mobile, Tablet & Small Laptop < xl)
            ========================================================================= */}
-        <div className="lg:hidden mt-3 sm:mt-5 grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
-          <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
+        <div className="xl:hidden mt-3 sm:mt-5 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-3">
+          <div className="col-span-2 md:col-span-4 lg:col-span-1 bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
             <div className="w-9 h-9 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
               <Percent className="w-4 h-4 text-[#A44101]" />
             </div>
@@ -657,7 +657,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
+          <div className="col-span-2 md:col-span-4 lg:col-span-1 bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
             <div className="w-9 h-9 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
               <Truck className="w-4 h-4 text-emerald-600" />
             </div>
@@ -667,7 +667,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
+          <div className="col-span-2 md:col-span-4 lg:col-span-1 bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
             <div className="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4 text-blue-600" />
             </div>
@@ -677,7 +677,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
+          <div className="col-span-2 md:col-span-4 lg:col-span-1 bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
             <div className="w-9 h-9 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
               <ShoppingBag className="w-4 h-4 text-purple-600" />
             </div>
@@ -687,7 +687,7 @@ export const Hero: React.FC<HeroProps> = ({ onSelectCategory }) => {
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
+          <div className="col-span-2 md:col-span-4 lg:col-span-1 bg-white rounded-xl border border-slate-200/90 shadow-xs p-2.5 sm:p-3 flex items-center gap-2.5 hover:border-amber-300 transition-colors">
             <div className="w-9 h-9 rounded-lg bg-[#A44101]/10 flex items-center justify-center shrink-0">
               <RotateCcw className="w-4 h-4 text-[#A44101]" />
             </div>

@@ -1179,7 +1179,7 @@ export const Header: React.FC<HeaderProps> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 4, scale: 0.99 }}
                     transition={{ duration: 0.15, ease: 'easeOut' }}
-                    className="absolute top-full left-0 mt-2 z-50 flex w-[520px] bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden"
+                    className="absolute top-full left-0 mt-2 z-50 flex w-[min(520px,calc(100vw-2rem))] bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden"
                     onMouseEnter={handleNavDropdownEnter}
                     onMouseLeave={handleNavDropdownLeave}
                   >

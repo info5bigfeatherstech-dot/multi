@@ -675,7 +675,7 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
                   <article
                     key={product.id}
                     onClick={() => onProductClick?.(product)}
-                    className="snap-start w-[160px] sm:w-[220px] lg:w-[calc((100%-48px)/4)] xl:w-[calc((100%-64px)/5)] min-w-[155px] sm:min-w-[190px] lg:min-w-0 shrink-0 bg-white rounded-theme border border-slate-200 shadow-soft hover:shadow-soft-hover hover:border-[#A44101]/40 transition-all duration-200 flex flex-col justify-between overflow-hidden group cursor-pointer"
+                    className="snap-start w-[165px] sm:w-[210px] md:w-[calc((100%-32px)/3)] lg:w-[calc((100%-32px)/3)] xl:w-[calc((100%-48px)/4)] 2xl:w-[calc((100%-64px)/5)] min-w-[155px] sm:min-w-[190px] md:min-w-0 shrink-0 bg-white rounded-theme border border-slate-200 shadow-soft hover:shadow-soft-hover hover:border-[#A44101]/40 transition-all duration-200 flex flex-col justify-between overflow-hidden group cursor-pointer"
                   >
                     {/* Product Visual */}
                     <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
@@ -701,7 +701,7 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
 
                       {/* Tag */}
                       {product.tag && (
-                        <div className="absolute top-2 right-2 z-10 bg-navy text-white text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded shadow-sm">
+                        <div className="hidden 2xl:block absolute top-2 right-2 z-10 bg-navy text-white text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded shadow-sm">
                           {product.tag}
                         </div>
                       )}

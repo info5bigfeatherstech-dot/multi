@@ -162,7 +162,7 @@ export const EveryProductSection: React.FC<EveryProductSectionProps> = ({ onProd
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
             {filteredProducts.map((product, idx) => {
               const isAdded = !!addedItemIds[product.id];
               const isOutOfStock = product.inStock === false || (typeof (product as any).stock === 'number' && (product as any).stock <= 0);
@@ -194,7 +194,7 @@ export const EveryProductSection: React.FC<EveryProductSectionProps> = ({ onProd
 
                     {/* Tag Badge */}
                     {product.tag && (
-                      <div className="absolute top-2.5 right-2.5 z-10 bg-navy text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-sm">
+                      <div className="hidden 2xl:block absolute top-2.5 right-2.5 z-10 bg-navy text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-sm">
                         {product.tag}
                       </div>
                     )}
