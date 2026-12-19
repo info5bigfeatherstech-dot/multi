@@ -17,7 +17,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
       <Toaster 
         position="bottom-right" 
         containerStyle={{
-          zIndex: 99999999,
+          zIndex: 2147483647,
         }}
         toastOptions={{
           duration: 3000,

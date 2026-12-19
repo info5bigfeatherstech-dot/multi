@@ -9,7 +9,9 @@ import {
   ChevronLeft, 
   ChevronRight, 
   Zap, 
-  ArrowRight
+  ArrowRight,
+  Minus,
+  Plus
 } from 'lucide-react';
 import { ProductItem } from '../data/storeData';
 import { useCart } from '../context/CartContext';
@@ -30,7 +32,7 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
   onExploreAll,
   isDiwali = false,
 }) => {
-  const { addToCart } = useCart();
+  const { cartItems, addToCart, updateQty, removeFromCart } = useCart();
   const shouldReduceMotion = useReducedMotion();
   const [addedItemIds, setAddedItemIds] = useState<{ [id: string]: boolean }>({});
   const [wishlistIds, setWishlistIds] = useState<{ [id: string]: boolean }>(() => {
@@ -281,6 +283,14 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
             const isWishlisted = wishlistIds[product.id];
             const isOutOfStock = product.inStock === false || (typeof (product as any).stock === 'number' && (product as any).stock <= 0);
             const savings = product.originalPrice - product.currentPrice;
+            const matchedCartItem = cartItems.find(
+              (ci) =>
+                ci.id === product.id ||
+                ci.productId === product.id ||
+                (product.slug && ci.slug === product.slug)
+            );
+            const cartQty = matchedCartItem?.qty ?? 0;
+            const isInCart = cartQty > 0;
 
             return (
               <motion.div
@@ -290,7 +300,11 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
                 viewport={{ once: true }}
                 transition={{ duration: 0.3, delay: idx * 0.05 }}
                 onClick={() => onProductClick && onProductClick(product)}
-                className="group bg-white rounded-2xl border border-slate-200/90 hover:border-[#A44101]/40 shadow-2xs hover:shadow-md transition-all duration-300 flex flex-col justify-between overflow-hidden cursor-pointer snap-start min-w-[140px] sm:min-w-0"
+                className={`group rounded-2xl transition-all duration-300 flex flex-col justify-between overflow-hidden cursor-pointer snap-start min-w-[140px] sm:min-w-0 ${
+                  isInCart
+                    ? 'bg-orange-50/20 border-2 border-[#A44101] ring-2 ring-[#A44101]/15 shadow-md'
+                    : 'bg-white border border-slate-200/90 hover:border-[#A44101]/40 shadow-2xs hover:shadow-md'
+                }`}
               >
                 {/* Top Image Container */}
                 <div className="relative aspect-square w-full bg-slate-50 overflow-hidden">
@@ -398,6 +412,42 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
                           className="w-full py-2 px-3 rounded-xl text-xs font-bold bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed flex items-center justify-center gap-1.5 select-none"
                         >
                           <span>Out of Stock</span>
+                        </button>
+                      </div>
+                    ) : isInCart && matchedCartItem ? (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full flex items-center justify-between rounded-xl border border-navy bg-navy text-white overflow-hidden shadow-xs"
+                        aria-label={`Quantity in cart for ${product.title}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (cartQty <= 1) {
+                              removeFromCart(matchedCartItem.id);
+                            } else {
+                              updateQty(matchedCartItem.id, -1);
+                            }
+                          }}
+                          className="px-4 py-2 hover:bg-white/15 active:bg-white/25 transition-colors cursor-pointer flex items-center justify-center"
+                          aria-label={`Decrease quantity of ${product.title}`}
+                        >
+                          <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+                        </button>
+                        <span className="text-xs font-black select-none">
+                          {cartQty}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            updateQty(matchedCartItem.id, 1);
+                          }}
+                          className="px-4 py-2 hover:bg-white/15 active:bg-white/25 transition-colors cursor-pointer flex items-center justify-center"
+                          aria-label={`Increase quantity of ${product.title}`}
+                        >
+                          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                         </button>
                       </div>
                     ) : (

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { toast } from 'react-hot-toast';
 import { storefrontCartApi } from '../api';
 import { isAuthenticated } from '../utils/authGuard';
@@ -38,6 +38,7 @@ interface CartContextType {
   removeFromCart: (id: string) => void;
   updateQty: (id: string, delta: number) => void;
   clearCart: () => void;
+  restoreCartItems: (items: CartItem[]) => Promise<void>;
   totalCount: number;
   subtotal: number;
   totalOriginal: number;
@@ -106,6 +107,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const lastAddRef = useRef<{ id: string; time: number } | null>(null);
+  const guestMergeDoneRef = useRef(false);
 
   // Sync to localStorage
   useEffect(() => {
@@ -122,11 +125,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const token = localStorage.getItem('user_access_token') || localStorage.getItem('user_refresh_token');
       if (!token) return;
 
-      // When newly logging in, merge any guest cart items that were added while unauthenticated
-      if (isAuthChange) {
+      // When newly logging in, merge any guest cart items that were added while unauthenticated (guard against double-merge)
+      if (isAuthChange && !guestMergeDoneRef.current) {
         try {
           const guestRaw = localStorage.getItem('apna_bharat_guest_cart');
           if (guestRaw) {
+            guestMergeDoneRef.current = true;
             const guestList: Array<{ id: string; slug?: string; qty: number }> = JSON.parse(guestRaw);
             localStorage.removeItem('apna_bharat_guest_cart');
             for (const g of guestList) {
@@ -137,6 +141,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         } catch {
           // ignore
+        } finally {
+          guestMergeDoneRef.current = false;
         }
       }
 
@@ -188,6 +194,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const toggleCart = () => setIsCartOpen((prev) => !prev);
 
   const addToCart = (product: AddProductInput, qty = 1, options?: { silent?: boolean }) => {
+    // Prevent accidental double-add (rapid double-click / duplicate event firing)
+    const now = Date.now();
+    const dedupeKey = product.slug || product.id;
+    if (
+      lastAddRef.current &&
+      lastAddRef.current.id === dedupeKey &&
+      now - lastAddRef.current.time < 450
+    ) {
+      return;
+    }
+    lastAddRef.current = { id: dedupeKey, time: now };
+
     const itemPrice = product.currentPrice ?? product.price ?? 0;
     const itemOriginalPrice = product.originalPrice ?? itemPrice * 1.5;
 
@@ -289,6 +307,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return prev.filter((item) => item.id !== id && item.cartItemId !== id && item.productId !== id);
     });
 
+    try {
+      const guestSaved = localStorage.getItem('apna_bharat_guest_cart');
+      if (guestSaved) {
+        const guestList: any[] = JSON.parse(guestSaved);
+        const filtered = guestList.filter((g) => g.id !== id && g.slug !== id && g.id !== targetItem?.id && g.slug !== targetItem?.slug);
+        localStorage.setItem('apna_bharat_guest_cart', JSON.stringify(filtered));
+      }
+    } catch {}
+
     if (isAuthenticated() && targetItem) {
       const prodId = targetItem.productId || targetItem.id;
       const varId = targetItem.variantId;
@@ -334,8 +361,40 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const clearCart = () => {
     setCartItems([]);
+    setIsCartOpen(false);
+    try {
+      localStorage.removeItem('apna_bharat_guest_cart');
+      localStorage.removeItem('apna_bharat_cart');
+    } catch {}
     if (isAuthenticated()) {
       storefrontCartApi.clearCart().catch(() => {});
+    }
+  };
+
+  const restoreCartItems = async (items: CartItem[]) => {
+    if (!Array.isArray(items) || items.length === 0) return;
+    setCartItems(items);
+    try {
+      localStorage.setItem('apna_bharat_cart', JSON.stringify(items));
+    } catch {}
+
+    if (!isAuthenticated()) return;
+    try {
+      const res = await storefrontCartApi.getCart();
+      const rawItems = res?.cart?.items || res?.items || (Array.isArray(res) ? res : []);
+      if (Array.isArray(rawItems) && rawItems.length > 0) {
+        return; // Backend still has the cart items — no need to re-add
+      }
+      for (const it of items) {
+        const targetId = it.productId || it.id;
+        if (targetId) {
+          await storefrontCartApi
+            .addItem(targetId, it.qty || 1, it.variantId || undefined, it.slug || undefined)
+            .catch(() => {});
+        }
+      }
+    } catch {
+      // Keep local snapshot intact even if backend check fails
     }
   };
 
@@ -359,6 +418,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         removeFromCart,
         updateQty,
         clearCart,
+        restoreCartItems,
         totalCount,
         subtotal,
         totalOriginal,

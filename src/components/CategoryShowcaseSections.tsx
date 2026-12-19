@@ -6,6 +6,8 @@ import {
   ShoppingCart, 
   Check, 
   Zap, 
+  Minus,
+  Plus,
   Smartphone, 
   Gift, 
   Sparkles, 
@@ -452,6 +454,7 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
   shouldReduceMotion,
   isDiwali = false,
 }) => {
+  const { cartItems, updateQty, removeFromCart } = useCart();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [, setCanScrollLeft] = useState(false);
   const [, setCanScrollRight] = useState(true);
@@ -670,12 +673,24 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
               {section.products.map((product: ProductItem) => {
                 const isAdded = !!addedItemIds[product.id];
                 const isOutOfStock = product.inStock === false || (typeof (product as any).stock === 'number' && (product as any).stock <= 0);
+                const matchedCartItem = cartItems.find(
+                  (ci) =>
+                    ci.id === product.id ||
+                    ci.productId === product.id ||
+                    (product.slug && ci.slug === product.slug)
+                );
+                const cartQty = matchedCartItem?.qty ?? 0;
+                const isInCart = cartQty > 0;
 
                 return (
                   <article
                     key={product.id}
                     onClick={() => onProductClick?.(product)}
-                    className="snap-start w-[165px] sm:w-[210px] md:w-[calc((100%-32px)/3)] lg:w-[calc((100%-32px)/3)] xl:w-[calc((100%-48px)/4)] 2xl:w-[calc((100%-64px)/5)] min-w-[155px] sm:min-w-[190px] md:min-w-0 shrink-0 bg-white rounded-theme border border-slate-200 shadow-soft hover:shadow-soft-hover hover:border-[#A44101]/40 transition-all duration-200 flex flex-col justify-between overflow-hidden group cursor-pointer"
+                    className={`snap-start w-[165px] sm:w-[210px] md:w-[calc((100%-32px)/3)] lg:w-[calc((100%-32px)/3)] xl:w-[calc((100%-48px)/4)] 2xl:w-[calc((100%-64px)/5)] min-w-[155px] sm:min-w-[190px] md:min-w-0 shrink-0 rounded-theme transition-all duration-200 flex flex-col justify-between overflow-hidden group cursor-pointer ${
+                      isInCart
+                        ? 'bg-orange-50/20 border-2 border-[#A44101] ring-2 ring-[#A44101]/15 shadow-md'
+                        : 'bg-white border border-slate-200 shadow-soft hover:shadow-soft-hover hover:border-[#A44101]/40'
+                    }`}
                   >
                     {/* Product Visual */}
                     <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
@@ -768,48 +783,68 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
                               <span>Out of Stock</span>
                             </button>
                           </div>
+                        ) : isInCart && matchedCartItem ? (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full flex items-center justify-between rounded-theme border border-navy bg-navy text-white overflow-hidden shadow-xs"
+                            aria-label={`Quantity in cart for ${product.title}`}
+                          >
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (cartQty <= 1) {
+                                  removeFromCart(matchedCartItem.id);
+                                } else {
+                                  updateQty(matchedCartItem.id, -1);
+                                }
+                              }}
+                              className="px-4 py-2 hover:bg-white/15 active:bg-white/25 transition-colors cursor-pointer flex items-center justify-center"
+                              aria-label={`Decrease quantity of ${product.title}`}
+                            >
+                              <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+                            </button>
+                            <span className="text-xs font-black px-2 select-none">
+                              {cartQty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateQty(matchedCartItem.id, 1);
+                              }}
+                              className="px-4 py-2 hover:bg-white/15 active:bg-white/25 transition-colors cursor-pointer flex items-center justify-center"
+                              aria-label={`Increase quantity of ${product.title}`}
+                            >
+                              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                            </button>
+                          </div>
                         ) : (
-                          <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               onAddToCart(product);
                             }}
-                            className={`py-1.5 px-1.5 sm:px-2 rounded-theme text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                            className={`w-full py-2 px-3 rounded-theme text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-98 ${
                               isAdded
-                                ? 'bg-navy text-white border-navy'
-                                : 'bg-white hover:bg-slate-50 text-navy border-slate-300 hover:border-[#A44101] shadow-xs'
+                                ? 'bg-navy text-white'
+                                : 'bg-[#A44101] hover:bg-[#8C3701] text-white'
                             }`}
                             aria-label={`Add ${product.title} to cart`}
                           >
                             {isAdded ? (
                               <>
                                 <Check className="w-3.5 h-3.5 text-white" />
-                                <span className="text-white">Added</span>
+                                <span>Added</span>
                               </>
                             ) : (
                               <>
-                                <ShoppingCart className="w-3.5 h-3.5 text-navy" />
-                                <span className="text-navy font-bold">Cart</span>
+                                <ShoppingCart className="w-3.5 h-3.5 text-white" />
+                                <span>Add to Cart</span>
                               </>
                             )}
                           </button>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onAddToCart(product);
-                              window.history.pushState(null, '', '/checkout');
-                              window.dispatchEvent(new PopStateEvent('popstate'));
-                              window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                            className="py-1.5 px-1.5 sm:px-2 rounded-theme text-[11px] sm:text-xs font-extrabold bg-[#A44101] hover:bg-[#8C3701] text-white text-center flex items-center justify-center transition-all shadow-xs cursor-pointer active:scale-98"
-                          >
-                            Buy Now
-                          </button>
-                        </div>
                         )}
                       </div>
                     </div>

@@ -902,7 +902,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <img
                   src="/images/logo.jpeg?v=2"
                   alt="Mehta Mart"
-                  className="w-16 h-16 sm:w-24 sm:h-24 md:w-28 md:h-28 lg:w-32 lg:h-32 rounded-full object-cover shadow-sm sm:shadow-md ring-2 sm:ring-3 ring-[#A44101] group-hover:scale-105 transition-transform duration-200 bg-white shrink-0"
+                  className="w-16 h-16 sm:w-24 sm:h-24 md:w-28 md:h-28 lg:w-32 lg:h-32 rounded-full object-cover shadow-sm sm:shadow-md group-hover:scale-105 transition-transform duration-200 bg-white shrink-0"
                 />
                 <div className="flex flex-col md:hidden leading-tight">
                   <span className="font-black text-xs sm:text-sm text-navy tracking-tight whitespace-nowrap">
@@ -1411,7 +1411,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <img
                     src="/images/logo.jpeg?v=2"
                     alt="Mehta Mart"
-                    className="w-16 h-16 rounded-full object-cover ring-2 ring-[#A44101] bg-white shadow-xs shrink-0"
+                    className="w-16 h-16 rounded-full object-cover bg-white shadow-xs shrink-0"
                   />
                   <div className="flex flex-col leading-tight">
                     <span className="font-black text-base text-white">Mehta <span className="text-[#A44101]">Mart</span></span>

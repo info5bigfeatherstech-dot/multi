@@ -25,6 +25,7 @@ import { AddAddressModal, NewAddressData } from './AddAddressModal';
 import { storefrontCheckoutApi, storefrontAddressApi, storefrontSameDayDeliveryApi } from '../api';
 import { isAuthenticated, requireAuth } from '../utils/authGuard';
 import { buildAddressCreatePayload } from '../utils/splitCheckoutAddress';
+import toast from 'react-hot-toast';
 
 type CheckoutSavedAddress = {
   id: string;
@@ -83,7 +84,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onGoToWishlist,
   onViewOrders,
 }) => {
-  const { cartItems, updateQty, removeFromCart, clearCart } = useCart();
+  const { cartItems, updateQty, removeFromCart, clearCart, restoreCartItems } = useCart();
 
   // --------------------------------------------------------------------------
   // Step Navigation Wizard State: 1 = Order Review, 2 = Address & Delivery, 3 = Payment
@@ -211,9 +212,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [orderId, setOrderId] = useState('');
   const [placedOrderSummary, setPlacedOrderSummary] = useState<any | null>(null);
 
-  // Post-Order Actions: Balance Payment
-  const [isPayingBalance, setIsPayingBalance] = useState(false);
-
   // --------------------------------------------------------------------------
   // Synchronous Calculations & Authoritative Price Breakdown
   // --------------------------------------------------------------------------
@@ -323,7 +321,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         {isSameDayCheckout && (
           <div className="flex justify-between items-center text-emerald-700 pt-1 border-t border-slate-100 font-bold">
             <span>Same Day Delivery</span>
-            <span>FREE</span>
+            <span>Devlivery charge pay to the rider at delivery</span>
           </div>
         )}
 
@@ -1061,6 +1059,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         return;
       }
 
+      const itemsSnapshot = [...cartItems];
+      let paymentSucceeded = false;
+
       await storefrontCheckoutApi.processRazorpayPayment({
         orderId: createdOrderId,
         razorpayOrder,
@@ -1092,6 +1093,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             })),
           };
 
+          paymentSucceeded = true;
           savePlacedOrder(orderSummary);
           setPlacedOrderSummary(orderSummary);
           setOrderId(finalId);
@@ -1100,10 +1102,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
         onFailure: (err) => {
-          alert('Razorpay Checkout: ' + (err?.message || 'Payment was not completed.'));
+          if (!paymentSucceeded) {
+            restoreCartItems(itemsSnapshot).catch(() => {});
+          }
+          toast.error(err?.message || 'Payment was not completed.', {
+            id: `rzp-fail-${createdOrderId}`,
+            position: 'top-center',
+            duration: 5000,
+          });
         },
         onDismiss: () => {
-          alert(`Checkout dismissed. Order #${createdOrderId} is saved in pending status. You can complete payment at any time.`);
+          if (!paymentSucceeded) {
+            restoreCartItems(itemsSnapshot).catch(() => {});
+          }
+          toast(`Checkout dismissed. Order #${createdOrderId} is saved in pending status.`, {
+            id: `rzp-dismiss-${createdOrderId}`,
+            position: 'top-center',
+            icon: 'ℹ️',
+          });
         },
       });
 
@@ -1128,36 +1144,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       onViewOrders(orderId);
     } else if (typeof window !== 'undefined') {
       window.location.href = orderId ? `/order?order=${encodeURIComponent(orderId)}` : '/orders';
-    }
-  };
-
-  const handlePayRemainingBalance = async () => {
-    if (!orderId) return;
-    setIsPayingBalance(true);
-    try {
-      const res = await storefrontCheckoutApi.payOrderBalance(orderId);
-      const rzpOrder = res?.razorpayOrder || res?.data?.razorpayOrder;
-      if (rzpOrder) {
-        const selectedAddr = addresses.find((a) => a.id === selectedAddressId);
-        await storefrontCheckoutApi.processRazorpayPayment({
-          orderId,
-          razorpayOrder: rzpOrder,
-          customerName: selectedAddr?.name || 'Customer',
-          customerEmail: 'customer@store.com',
-          customerPhone: selectedAddr?.phone || '9876543210',
-          onSuccess: () => {
-            alert('Balance payment of ₹' + balancePayableOnDelivery + ' paid successfully!');
-            if (placedOrderSummary) {
-              setPlacedOrderSummary({ ...placedOrderSummary, balanceDue: 0, status: 'Fully Paid & Confirmed' });
-            }
-          },
-          onFailure: (err) => alert(err.message),
-        });
-      }
-    } catch (err: any) {
-      alert('Balance payment: ' + (err?.message || 'Failed to initiate balance payment.'));
-    } finally {
-      setIsPayingBalance(false);
     }
   };
 
@@ -1313,14 +1299,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-base font-black">₹{placedOrderSummary.balanceDue}</span>
-                    <button
-                      type="button"
-                      onClick={handlePayRemainingBalance}
-                      disabled={isPayingBalance}
-                      className="px-3 py-1.5 rounded-lg bg-navy hover:bg-navy-light text-white font-bold text-[11px] transition-all cursor-pointer"
-                    >
-                      {isPayingBalance ? 'Opening...' : 'Pay Online Now'}
-                    </button>
                   </div>
                 </div>
               )}

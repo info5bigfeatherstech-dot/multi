@@ -97,7 +97,7 @@ export const Footer: React.FC<FooterProps> = ({
               <img
                 src="/images/logo.jpeg?v=2"
                 alt="Mehta Mart"
-                className="w-20 h-20 sm:w-28 sm:h-28 md:w-36 md:h-36 rounded-full object-cover ring-2 sm:ring-3 ring-[#A44101] bg-white shadow-lg group-hover:scale-105 transition-transform duration-200"
+                className="w-20 h-20 sm:w-28 sm:h-28 md:w-36 md:h-36 rounded-full object-cover bg-white shadow-lg group-hover:scale-105 transition-transform duration-200"
               />
             </a>
 

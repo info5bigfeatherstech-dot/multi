@@ -416,7 +416,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             <img
               src="/images/logo.jpeg"
               alt="Mehta Mart"
-              className="w-9 h-9 rounded-xl object-cover ring-2 ring-[#A44101]/20 shadow-2xs"
+              className="w-9 h-9 rounded-xl object-cover shadow-2xs"
             />
             <div className="hidden sm:block">
               <span className="font-black text-sm text-navy tracking-tight block leading-tight">

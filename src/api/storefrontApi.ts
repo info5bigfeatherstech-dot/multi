@@ -977,8 +977,11 @@ export const storefrontCheckoutApi = {
       },
     };
 
+    let paymentFailedNotified = false;
     const rzp = new (window as any).Razorpay(options);
     rzp.on("payment.failed", function (resp: any) {
+      if (paymentFailedNotified) return;
+      paymentFailedNotified = true;
       console.error("Razorpay Payment Failed:", resp?.error?.description);
       onFailure(new Error(resp?.error?.description || "Payment failed at gateway."));
     });

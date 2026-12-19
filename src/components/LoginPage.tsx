@@ -300,7 +300,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           <img
             src="/images/logo.jpeg"
             alt="Mehta Mart"
-            className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 rounded-full object-cover shadow-md ring-2 ring-[#A44101]/40 group-hover:scale-105 transition-transform shrink-0"
+            className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 rounded-full object-cover shadow-md group-hover:scale-105 transition-transform shrink-0"
           />
           <div className="text-left min-w-0">
             <span className="text-base sm:text-xl font-black text-slate-900 tracking-tight block leading-tight font-roboto whitespace-nowrap">
