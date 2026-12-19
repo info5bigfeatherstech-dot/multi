@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
   ShieldCheck,
@@ -106,6 +106,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     if (isBlockedByDelivery) {
       return;
     }
+    if (!isQuoteFreshForAddress) {
+      alert(checkoutQuoteFailureMessage(quoteError || (isQuoteLoading ? 'Updating quote for this address…' : null)));
+      return;
+    }
     setCurrentStep(3);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -197,6 +201,39 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     message?: string;
   } | null>(null);
   const [isQuoteLoading, setIsQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [quotedFingerprint, setQuotedFingerprint] = useState<string | null>(null);
+
+  const effectiveSelectedAddress =
+    addresses.find((a) => a.id === (selectedAddressId || addresses[0]?.id)) ?? null;
+  const addressQuoteFingerprint = effectiveSelectedAddress
+    ? `${effectiveSelectedAddress.id}:${effectiveSelectedAddress.pincode}`
+    : '';
+  const isQuoteFreshForAddress =
+    Boolean(serverQuote?.quoteId) &&
+    quotedFingerprint === addressQuoteFingerprint &&
+    Boolean(addressQuoteFingerprint) &&
+    !isQuoteLoading;
+
+  const addressQuoteFingerprintRef = useRef(addressQuoteFingerprint);
+  addressQuoteFingerprintRef.current = addressQuoteFingerprint;
+
+  const checkoutQuoteFailureMessage = (raw?: string | null) => {
+    const msg = (raw || '').trim();
+    if (/cart is empty/i.test(msg)) {
+      return 'Your cart is not synced with the server. Go back, remove the item, add it again from the product page, then return to checkout.';
+    }
+    if (/pincode changed|regenerate quote/i.test(msg)) {
+      return 'Delivery pincode changed. Wait for the updated quote and delivery check, then proceed to payment.';
+    }
+    if (msg) return msg;
+    return 'Could not generate a checkout quote. Check your delivery address or try again.';
+  };
+
+  const handleSelectAddress = (id: string) => {
+    setSelectedAddressId(id);
+    setCurrentStep((step) => (step === 3 ? 2 : step));
+  };
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>('standard');
   const [sameDayEligible, setSameDayEligible] = useState(false);
   const [sameDayOption, setSameDayOption] = useState<SameDayOption>(DEFAULT_SAME_DAY_OPTION);
@@ -531,10 +568,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   // Same Day eligibility (after address selected)
   // --------------------------------------------------------------------------
   const resolveAddressId = async (): Promise<string | null> => {
-    if (!selectedAddressId) return null;
-    let addrIdToUse = selectedAddressId;
+    const selectionId = selectedAddressId || addresses[0]?.id || '';
+    if (!selectionId) return null;
+    let addrIdToUse = selectionId;
     if (!isValidObjectId(addrIdToUse)) {
-      const addrObj = addresses.find((a) => a.id === selectedAddressId);
+      const addrObj = addresses.find((a) => a.id === selectionId);
       if (addrObj) {
         addrIdToUse = await ensureAddressSavedOnServer(addrObj);
       }
@@ -592,7 +630,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   useEffect(() => {
     checkSameDayEligibility();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedAddressId, cartItems.length]);
+  }, [selectedAddressId, addressQuoteFingerprint, cartItems.length]);
 
   // Same Day forces online full payment
   useEffect(() => {
@@ -605,7 +643,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   // Phase 1: Two-Phase Commit - Fetch Server Authoritative Quote
   // --------------------------------------------------------------------------
   const fetchAuthoritativeQuote = async () => {
-    if (!selectedAddressId || cartItems.length === 0) {
+    const selectionId = selectedAddressId || addresses[0]?.id || '';
+    if (!selectionId || cartItems.length === 0) {
       setIsQuoteLoading(false);
       return;
     }
@@ -616,15 +655,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       return;
     }
 
+    const quoteKeyAtFetch = addressQuoteFingerprint;
     setIsQuoteLoading(true);
+    setQuoteError(null);
 
     try {
+      await restoreCartItems([...cartItems]);
+
       if (deliveryMode === 'same_day') {
         const qRes = await storefrontSameDayDeliveryApi.quote({
           addressId: addrIdToUse,
           couponCode: appliedCoupon || undefined,
         });
-        if (qRes && (qRes.quoteId || qRes.amountPayable !== undefined)) {
+        if (qRes && (qRes.quoteId || qRes.amountPayable !== undefined) && quoteKeyAtFetch === addressQuoteFingerprintRef.current) {
           setServerQuote({
             ...qRes,
             deliveryMode: 'same_day',
@@ -633,7 +676,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             advanceAvailable: false,
             isDeliverable: qRes.isDeliverable !== false,
           });
+          setQuotedFingerprint(quoteKeyAtFetch);
           setPaymentMode('online');
+        } else if (!qRes?.quoteId) {
+          setServerQuote(null);
+          setQuotedFingerprint(null);
         }
       } else {
         const hint = paymentMode === 'cod' ? 'cod' : 'online';
@@ -650,12 +697,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           deliveryMode: 'standard',
         });
 
-        if (qRes && (qRes.quoteId || qRes.amountPayable !== undefined || qRes.isDeliverable === false)) {
+        if (qRes && (qRes.quoteId || qRes.amountPayable !== undefined || qRes.isDeliverable === false) && quoteKeyAtFetch === addressQuoteFingerprintRef.current) {
           const standardOn = qRes.standardDeliveryEnabled !== false;
           if (standardOn && qRes.deliveryCharges != null) {
             setStandardDeliveryCharges(Number(qRes.deliveryCharges));
           }
           setServerQuote({ ...qRes, deliveryMode: 'standard' });
+          if (qRes.quoteId) setQuotedFingerprint(quoteKeyAtFetch);
           setCheckoutSettings((prev) => ({
             ...prev,
             standardDeliveryEnabled: qRes.standardDeliveryEnabled !== false,
@@ -667,10 +715,17 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 }
               : {}),
           }));
+        } else if (!qRes?.quoteId && qRes?.isDeliverable !== false) {
+          setServerQuote(null);
+          setQuotedFingerprint(null);
         }
       }
     } catch (err: any) {
-      console.warn('Quote fetch notice:', err?.message);
+      const msg = err?.message || 'Quote fetch failed';
+      setQuoteError(msg);
+      setServerQuote(null);
+      setQuotedFingerprint(null);
+      console.warn('Quote fetch notice:', msg);
       if (deliveryMode === 'same_day') {
         setDeliveryMode('standard');
       }
@@ -680,9 +735,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   };
 
   useEffect(() => {
+    setServerQuote(null);
+    setQuotedFingerprint(null);
+    setQuoteError(null);
+  }, [addressQuoteFingerprint]);
+
+  useEffect(() => {
     fetchAuthoritativeQuote();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedAddressId, paymentMode, appliedCoupon, cartItems.length, deliveryMode]);
+  }, [addressQuoteFingerprint, paymentMode, appliedCoupon, cartItems.length, deliveryMode]);
 
   // Fallback to online payment if COD is disabled by backend policy
   useEffect(() => {
@@ -752,6 +813,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
       setEditingAddress(null);
       setIsAddressModalOpen(false);
+      setCurrentStep((step) => (step === 3 ? 2 : step));
       return;
     }
 
@@ -890,8 +952,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
       // Step B: Ensure we have a valid Quote
       let activeQuote = serverQuote;
+      let lastQuoteErr: string | null = null;
       if (!activeQuote?.quoteId) {
         try {
+          await restoreCartItems([...cartItems]);
           if (usingSameDay) {
             activeQuote = await storefrontSameDayDeliveryApi.quote({
               addressId: effectiveAddressId,
@@ -921,7 +985,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             }
           }
         } catch (quoteErr: any) {
-          console.warn('Quote generation error:', quoteErr?.message);
+          lastQuoteErr = quoteErr?.message || null;
+          setQuoteError(lastQuoteErr);
+          console.warn('Quote generation error:', lastQuoteErr);
         }
       }
 
@@ -932,27 +998,38 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         return;
       }
 
-      if (!activeQuote?.quoteId) {
-        alert('Server Quote Required: Could not generate a checkout quote for this address. Please ensure address details are complete.');
+      if (!activeQuote?.quoteId || quotedFingerprint !== addressQuoteFingerprint) {
+        alert(checkoutQuoteFailureMessage(lastQuoteErr || quoteError));
         setIsPlacingOrder(false);
         return;
       }
 
       // Step C: Confirm quote (SDD or standard)
       let sddCreatePayload: Record<string, unknown> | null = null;
-      if (usingSameDay) {
-        const confirmed = await storefrontSameDayDeliveryApi.confirm({
-          quoteId: activeQuote.quoteId,
-        });
-        sddCreatePayload = (confirmed?.next?.payload as Record<string, unknown>) || null;
-      } else {
-        await storefrontCheckoutApi.confirmQuote({
-          quoteId: activeQuote.quoteId,
-          paymentMethod,
-          paymentPlan: plan,
-          paymentAdvancePercent: plan === 'advance' ? advancePercent : undefined,
-          balanceCollection,
-        });
+      try {
+        if (usingSameDay) {
+          const confirmed = await storefrontSameDayDeliveryApi.confirm({
+            quoteId: activeQuote.quoteId,
+          });
+          sddCreatePayload = (confirmed?.next?.payload as Record<string, unknown>) || null;
+        } else {
+          await storefrontCheckoutApi.confirmQuote({
+            quoteId: activeQuote.quoteId,
+            paymentMethod,
+            paymentPlan: plan,
+            paymentAdvancePercent: plan === 'advance' ? advancePercent : undefined,
+            balanceCollection,
+          });
+        }
+      } catch (confirmErr: any) {
+        const confirmMsg = confirmErr?.message || '';
+        setServerQuote(null);
+        setQuotedFingerprint(null);
+        setQuoteError(confirmMsg);
+        setCurrentStep(2);
+        alert(checkoutQuoteFailureMessage(confirmMsg));
+        setIsPlacingOrder(false);
+        return;
       }
 
       // Step D: Place Order (POST /api/orders/items with Idempotency-Key & x-storefront)
@@ -1635,7 +1712,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                           return (
                             <div
                               key={addr.id}
-                              onClick={() => setSelectedAddressId(addr.id)}
+                              onClick={() => handleSelectAddress(addr.id)}
                               className={`w-full px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl border-2 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 relative group ${
                                 isSelected
                                   ? 'border-[#A44101] bg-orange-50/25 shadow-xs ring-1 ring-[#A44101]/20'
@@ -1739,6 +1816,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       </div>
                     ))}
 
+                    {quoteError && selectedAddressId && (
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+                        {checkoutQuoteFailureMessage(quoteError)}
+                      </div>
+                    )}
+
                     {/* Proper Product Price Calculation & Authoritative Breakdown */}
                     {renderPriceCalculation()}
 
@@ -1757,7 +1840,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       <button
                         type="button"
                         onClick={handleProceedToStep3}
-                        disabled={isQuoteLoading || (serverQuote?.isDeliverable === false && !/same day/i.test(serverQuote?.message || ''))}
+                        disabled={
+                          isQuoteLoading ||
+                          !isQuoteFreshForAddress ||
+                          (serverQuote?.isDeliverable === false && !/same day/i.test(serverQuote?.message || ''))
+                        }
                         className="w-full sm:w-auto px-7 py-3 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white font-extrabold text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50 disabled:pointer-events-none"
                       >
                         <span>Proceed to Payment Method</span>

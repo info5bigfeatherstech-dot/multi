@@ -393,6 +393,33 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             .catch(() => {});
         }
       }
+      const after = await storefrontCartApi.getCart();
+      const afterItems = after?.cart?.items || after?.items || [];
+      if (Array.isArray(afterItems) && afterItems.length > 0) {
+        const apiItems: CartItem[] = afterItems.map((i: any) => {
+          const prod = i.product || (typeof i.productId === 'object' ? i.productId : null) || {};
+          const variant = i.variant || {};
+          const cartItemId = String(i._id || '');
+          const productId = String(i.productId?._id || i.productId || prod._id || '');
+          const variantId = String(i.variantId?._id || i.variantId || variant._id || prod.variants?.[0]?._id || '');
+          const slug = prod.slug || i.slug || '';
+          const id = productId || slug || cartItemId || String(i.id || '');
+          const title = prod.title || prod.name || i.title || 'Cart Item';
+          const price = i.price?.current ?? i.price?.base ?? (typeof i.price === 'number' ? i.price : 0);
+          const originalPrice = i.price?.base ?? (typeof i.originalPrice === 'number' ? i.originalPrice : price * 1.5);
+          const image = extractCartItemImage(i) || prod.image || i.image || '';
+          const qty = i.quantity || i.qty || 1;
+          let category = prod.category?.name || prod.category || i.category || 'General';
+          if (typeof category === 'string' && /^[0-9a-fA-F]{24}$/.test(category)) {
+            category = 'Audio & Electronics';
+          }
+          return { id, cartItemId, productId, variantId, slug, title, price, originalPrice, image, qty, category };
+        }).filter((it) => it.id);
+        setCartItems(apiItems);
+        try {
+          localStorage.setItem('apna_bharat_cart', JSON.stringify(apiItems));
+        } catch {}
+      }
     } catch {
       // Keep local snapshot intact even if backend check fails
     }
