@@ -361,7 +361,7 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: shouldReduceMotion ? 0 : index * 0.04, duration: 0.3 }}
       onClick={onClick}
-      className={`category-card-${category.id} group rounded-2xl sm:rounded-3xl border border-slate-200/80 hover:border-[#A44101]/70 shadow-xs hover:shadow-[0_14px_30px_-10px_rgba(164,65,1,0.28)] hover:-translate-y-1 transition-all duration-300 ease-out overflow-hidden flex flex-col cursor-pointer relative aspect-[4/3] ${
+      className={`category-card-${category.id} group rounded-none border border-slate-200/80 hover:border-[#A44101]/70 shadow-xs hover:shadow-[0_14px_30px_-10px_rgba(164,65,1,0.28)] hover:-translate-y-1 transition-all duration-300 ease-out overflow-hidden flex flex-col cursor-pointer relative aspect-[4/3] ${
         showImage ? (category.bgColor || 'bg-slate-900') : 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 text-white'
       }`}
       role="button"

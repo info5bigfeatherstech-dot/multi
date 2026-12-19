@@ -368,7 +368,7 @@ ${submittedData.message ? `Branding Notes: ${submittedData.message}` : ''}`;
             </div>
 
             <h1 className="text-2xl sm:text-4xl lg:text-4xl font-medium tracking-tight text-white leading-tight">
-              Personalized Corporate &amp; Bulk Gifting
+              Personalized Corporate &amp; Gifting
             </h1>
 
             <p className="mt-4 text-sm sm:text-sm text-slate-200 leading-relaxed font-normal">
