@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Phone, Mail, Truck, Headphones, ChevronRight } from 'lucide-react';
+import { Mail, Truck, Headphones, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ANNOUNCEMENT_DATA } from '../data/storeData';
 
@@ -21,17 +21,8 @@ export const AnnouncementBar: React.FC = () => {
       aria-label="Store Announcement & Contact Information"
     >
       <div className="w-full max-w-[1560px] mx-auto flex items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Desktop Left: Phone & Email */}
+        {/* Desktop Left: Email */}
         <div className="hidden md:flex items-center space-x-6 text-slate-200">
-          <a
-            href={`tel:${ANNOUNCEMENT_DATA.phone.replace(/\s+/g, '')}`}
-            className="flex items-center gap-1.5 hover:text-[#A44101] transition-colors duration-150 group"
-            aria-label={`Call customer care at ${ANNOUNCEMENT_DATA.phone}`}
-          >
-            <Phone className="w-3.5 h-3.5 text-[#A44101] group-hover:scale-110 transition-transform" />
-            <span className="font-medium tracking-wide">{ANNOUNCEMENT_DATA.phone}</span>
-          </a>
-          <span className="text-slate-500">•</span>
           <a
             href={`mailto:${ANNOUNCEMENT_DATA.email}`}
             className="flex items-center gap-1.5 hover:text-[#A44101] transition-colors duration-150 group"

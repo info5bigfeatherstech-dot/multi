@@ -136,7 +136,6 @@ export const ANNOUNCEMENT_DATA: AnnouncementInfo = {
   email: "support.mehtamartmhm@gmail.com",
   rightHighlights: "Pan India Delivery • 24/7 Support",
   mobileMessages: [
-    "📞 +91 93200 01717",
     "✉️ support.mehtamartmhm@gmail.com",
     "🚚 Pan India Delivery • Think Shopping, Think Us",
   ],

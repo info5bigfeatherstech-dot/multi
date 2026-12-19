@@ -8,7 +8,8 @@ import {
   CheckCircle2, 
   Clock, 
   ChevronRight,
-  RotateCcw
+  RotateCcw,
+  SlidersHorizontal
 } from 'lucide-react';
 import { ProductItem } from '../data/storeData';
 import { apiClient } from '../api';
@@ -110,9 +111,18 @@ export const DealsPage: React.FC<DealsPageProps> = ({
 
     const loadDeals = async () => {
       try {
+        const type = (dealType || '').toLowerCase().trim();
+        const tagParam = type.includes('sale')
+          ? 'on_sale'
+          : (type.includes('today') || type.includes('arrival'))
+          ? 'today-arrival'
+          : type;
+
         let apiProducts: ProductItem[] = [];
         try {
-          const res = await apiClient.get('/products/all?limit=250');
+          const res = await apiClient.get('/products/all', {
+            params: { tags: tagParam, page: 1, limit: 100 },
+          });
           const raw = res.data?.products || res.data?.data || (Array.isArray(res.data) ? res.data : []);
           if (Array.isArray(raw) && raw.length > 0) {
             apiProducts = raw
@@ -174,43 +184,17 @@ export const DealsPage: React.FC<DealsPageProps> = ({
                   inStock: !isOutOfStockItem,
                   stock: typeof p.stock === 'number' ? p.stock : totalStock,
                   isTopDeal: discountPercentage >= 40,
-                  tag: discountPercentage >= 50 ? 'MEGA DEAL' : undefined,
+                  tag: p.appliedTags?.[0] || (discountPercentage >= 50 ? 'MEGA DEAL' : undefined),
                 };
               })
               .filter(Boolean) as ProductItem[];
           }
         } catch (err) {
-          console.warn('Could not fetch products from API for deals page:', err);
-        }
-
-        let all = apiProducts;
-
-        // Filter according to dealType
-        const type = (dealType || '').toLowerCase();
-        let filtered: ProductItem[] = [];
-
-        if (type.includes('sale')) {
-          // On sale items: discount >= 35% or marked top deal
-          filtered = all.filter((p) => p.discountPercentage >= 35 || p.isTopDeal);
-          if (filtered.length < 8) filtered = all.slice(0, 24);
-        } else if (type.includes('today') || type.includes('arrival')) {
-          // Today's deals: top deals, under ₹299, or discount >= 40%
-          filtered = all.filter((p) => p.isTopDeal || p.discountPercentage >= 40 || p.currentPrice <= 299);
-          if (filtered.length < 8) filtered = all.slice(0, 24);
-        } else {
-          // Tag or keyword matching
-          const tagTerm = type.replace(/[-_]/g, ' ');
-          filtered = all.filter((p) => {
-            const str = `${p.title} ${p.category} ${p.tag || ''}`.toLowerCase();
-            return str.includes(tagTerm) || tagTerm.split(' ').some((w) => w.length > 2 && str.includes(w));
-          });
-          if (filtered.length < 4) {
-            filtered = all.filter((p) => p.isTopDeal || p.discountPercentage >= 40);
-          }
+          console.warn('Could not fetch tagged products from API for deals page:', err);
         }
 
         if (isMounted) {
-          setProducts(filtered);
+          setProducts(apiProducts);
           setIsLoading(false);
         }
       } catch (e) {
@@ -386,144 +370,163 @@ export const DealsPage: React.FC<DealsPageProps> = ({
           </div>
         </div>
 
-        {/* Filter Controls Row */}
-        <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-2xs space-y-3.5">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            
-            {/* Search Input */}
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search deals by product name or keyword..."
-                className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-[#A44101] bg-slate-50/50"
-              />
-              {searchQuery && (
+        {/* Main 2-Column Layout: Left Filter Sidebar + Right Product Grid */}
+        <div className="flex flex-col lg:flex-row gap-6 items-start">
+          {/* LEFT SIDEBAR: Price & Department Filters */}
+          <aside className="w-full lg:w-[260px] shrink-0 lg:sticky lg:top-24 space-y-4">
+            <div className="flex items-center justify-between px-1">
+              <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-navy">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#A44101]" />
+                <span>Refine Deals</span>
+              </div>
+              {(selectedCategory !== 'all' || selectedPriceFilter !== 'all' || searchQuery) && (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy text-xs font-bold"
+                  onClick={() => {
+                    setSelectedCategory('all');
+                    setSelectedPriceFilter('all');
+                    setSearchQuery('');
+                  }}
+                  className="text-xs font-bold text-[#A44101] hover:underline flex items-center gap-1 cursor-pointer"
                 >
-                  ✕
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
                 </button>
               )}
             </div>
 
-            {/* Sort Selection */}
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs text-slate-500 font-semibold flex items-center gap-1">
-                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
-                <span>Sort by:</span>
-              </span>
-              <select
-                value={selectedSort}
-                onChange={(e) => setSelectedSort(e.target.value as SortOption)}
-                className="text-xs font-bold text-navy bg-white border border-slate-200 rounded-lg px-3 py-2 cursor-pointer focus:outline-none focus:border-[#A44101]"
-              >
-                <option value="discount">Highest Discount %</option>
-                <option value="price-low">Price: Low to High</option>
-                <option value="price-high">Price: High to Low</option>
-                <option value="rating">Top Customer Rated</option>
-                <option value="popular">Most Popular</option>
-              </select>
+            {/* Price Range Filter Card */}
+            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-2.5">
+              <h3 className="text-xs font-black uppercase tracking-wider text-navy">Price Range</h3>
+              <div className="space-y-1.5">
+                {[
+                  { id: 'all', label: 'All Prices' },
+                  { id: 'under-99', label: 'Under ₹99' },
+                  { id: '100-249', label: '₹99 - ₹249' },
+                  { id: '250-499', label: '₹250 - ₹499' },
+                  { id: '500-above', label: '₹500+' },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPriceFilter(p.id as PriceFilter)}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-between ${
+                      selectedPriceFilter === p.id
+                        ? 'bg-[#A44101] text-white shadow-2xs'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    <span>{p.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          {/* Price Range & Category Pills */}
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mr-1">
-              Filter:
-            </span>
-
-            {/* Price Filter Chips */}
-            {[
-              { id: 'all', label: 'All Prices' },
-              { id: 'under-99', label: 'Under ₹99' },
-              { id: '100-249', label: '₹99 - ₹249' },
-              { id: '250-499', label: '₹250 - ₹499' },
-              { id: '500-above', label: '₹500+' },
-            ].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setSelectedPriceFilter(p.id as PriceFilter)}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                  selectedPriceFilter === p.id
-                    ? 'bg-[#A44101] text-white shadow-2xs'
-                    : 'bg-slate-100 hover:bg-slate-200/80 text-slate-700'
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
-
-            {/* Reset Filters button if filtered */}
-            {(selectedCategory !== 'all' || selectedPriceFilter !== 'all' || searchQuery) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCategory('all');
-                  setSelectedPriceFilter('all');
-                  setSearchQuery('');
-                }}
-                className="text-xs font-bold text-[#A44101] hover:underline flex items-center gap-1 ml-auto cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset Filters</span>
-              </button>
+            {/* Departments Filter Card */}
+            {availableCategories.length > 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-2.5">
+                <h3 className="text-xs font-black uppercase tracking-wider text-navy">Departments</h3>
+                <div className="space-y-1 max-h-[340px] overflow-y-auto pr-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory('all')}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-between ${
+                      selectedCategory === 'all'
+                        ? 'bg-navy text-white'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    <span>All Departments</span>
+                    <span className={`text-[11px] ${selectedCategory === 'all' ? 'text-slate-200' : 'text-slate-400'}`}>
+                      {products.length}
+                    </span>
+                  </button>
+                  {availableCategories.map((cat) => {
+                    const count = products.filter((p) => p.category === cat).length;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setSelectedCategory(cat)}
+                        className={`w-full text-left px-3 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          selectedCategory === cat
+                            ? 'bg-navy text-white'
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        <span className="truncate">{cat}</span>
+                        <span className={`text-[11px] shrink-0 ${selectedCategory === cat ? 'text-slate-200' : 'text-slate-400'}`}>
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             )}
-          </div>
+          </aside>
 
-          {/* Category Pills if multiple exist */}
-          {availableCategories.length > 1 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setSelectedCategory('all')}
-                className={`px-3 py-1 rounded-lg font-bold shrink-0 transition-all cursor-pointer ${
-                  selectedCategory === 'all'
-                    ? 'bg-navy text-white'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200'
-                }`}
-              >
-                All Departments ({products.length})
-              </button>
-              {availableCategories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1 rounded-lg font-bold shrink-0 transition-all cursor-pointer truncate max-w-[200px] ${
-                    selectedCategory === cat
-                      ? 'bg-navy text-white'
-                      : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200'
-                  }`}
+          {/* RIGHT CONTENT: Search + Sort + Grid */}
+          <div className="flex-1 min-w-0 w-full space-y-4">
+            {/* Search & Sort Row */}
+            <div className="bg-white rounded-xl p-3.5 border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              {/* Search Input */}
+              <div className="relative flex-1 max-w-md">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search deals by product name or keyword..."
+                  className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-[#A44101] bg-slate-50/50"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy text-xs font-bold"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              {/* Sort Selection */}
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs text-slate-500 font-semibold flex items-center gap-1">
+                  <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Sort by:</span>
+                </span>
+                <select
+                  value={selectedSort}
+                  onChange={(e) => setSelectedSort(e.target.value as SortOption)}
+                  className="text-xs font-bold text-navy bg-white border border-slate-200 rounded-lg px-3 py-2 cursor-pointer focus:outline-none focus:border-[#A44101]"
                 >
-                  {cat}
-                </button>
-              ))}
+                  <option value="discount">Highest Discount %</option>
+                  <option value="price-low">Price: Low to High</option>
+                  <option value="price-high">Price: High to Low</option>
+                  <option value="rating">Top Customer Rated</option>
+                  <option value="popular">Most Popular</option>
+                </select>
+              </div>
             </div>
-          )}
-        </div>
 
-        {/* Results Header */}
-        <div className="flex items-center justify-between text-xs text-slate-500 font-semibold px-1">
-          <span>
-            Showing <strong className="text-navy">{displayedProducts.length}</strong> verified deal products
-          </span>
-          <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1 text-emerald-700 font-bold">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Direct Factory Wholesale Pricing</span>
-            </span>
-          </div>
-        </div>
+            {/* Results Header */}
+            <div className="flex items-center justify-between text-xs text-slate-500 font-semibold px-1">
+              <span>
+                Showing <strong className="text-navy">{displayedProducts.length}</strong> verified deal products
+              </span>
+              <div className="flex items-center gap-3">
+                <span className="flex items-center gap-1 text-emerald-700 font-bold">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Direct Factory Wholesale Pricing</span>
+                </span>
+              </div>
+            </div>
 
-        {/* Products Grid */}
-        {isLoading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+            {/* Products Grid */}
+            {isLoading ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
             {[...Array(10)].map((_, i) => (
               <div key={i} className="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs animate-pulse space-y-3">
                 <div className="aspect-square rounded-xl bg-slate-100" />
@@ -534,7 +537,7 @@ export const DealsPage: React.FC<DealsPageProps> = ({
             ))}
           </div>
         ) : displayedProducts.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5 sm:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-4">
             {displayedProducts.map((prod) => {
               const isWish = wishlistIds.has(prod.id);
               const isAdded = addedItemIds.has(prod.id);
@@ -668,6 +671,8 @@ export const DealsPage: React.FC<DealsPageProps> = ({
             </button>
           </div>
         )}
+          </div>
+        </div>
 
         {/* Wholesale Inquiry Strip */}
         <div className="rounded-2xl p-5 bg-amber-50/90 border border-amber-200/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">

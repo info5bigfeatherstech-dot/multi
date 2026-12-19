@@ -57,7 +57,9 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
 
   useEffect(() => {
     let isMounted = true;
-    apiClient.get('/products/all?limit=20')
+    apiClient.get('/products/all', {
+      params: { tags: 'today-arrival', sort: 'newest', page: 1, limit: 15 },
+    })
       .then((res: any) => {
         if (!isMounted) return;
         const list = res.data?.products || res.data?.data || (Array.isArray(res.data) ? res.data : []);
