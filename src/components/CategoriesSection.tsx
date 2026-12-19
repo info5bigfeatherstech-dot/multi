@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { 
-  ArrowRight,
-  ArrowUpRight
+  ArrowRight
 } from 'lucide-react';
 import { DiyaGlow } from './diwali/DiyaGlow';
 import { CATEGORY_SUBCATEGORIES } from '../data/storeData';
@@ -361,9 +360,8 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
       initial={{ opacity: 0, y: shouldReduceMotion ? 0 : 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: shouldReduceMotion ? 0 : index * 0.04, duration: 0.3 }}
-      whileHover={shouldReduceMotion ? {} : { y: -4, scale: 1.02 }}
       onClick={onClick}
-      className={`category-card-${category.id} group rounded-2xl sm:rounded-3xl border border-slate-200/80 hover:border-[#A44101]/50 shadow-xs hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col cursor-pointer relative aspect-[4/3] ${
+      className={`category-card-${category.id} group rounded-2xl sm:rounded-3xl border border-slate-200/80 hover:border-[#A44101]/70 shadow-xs hover:shadow-[0_14px_30px_-10px_rgba(164,65,1,0.28)] hover:-translate-y-1 transition-all duration-300 ease-out overflow-hidden flex flex-col cursor-pointer relative aspect-[4/3] ${
         showImage ? (category.bgColor || 'bg-slate-900') : 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 text-white'
       }`}
       role="button"
@@ -376,40 +374,32 @@ const CategoryCard: React.FC<CategoryCardProps> = ({
       }}
       aria-label={`Explore ${category.name}`}
     >
-      {/* 1. Category Artwork Background (1:1 square fits width & height cleanly) */}
+      {/* 1. Category Artwork Background */}
       {showImage ? (
         <>
           <img
             src={category.imageUrl}
             alt={category.name}
-            className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
+            className="absolute inset-0 w-full h-full object-cover object-center"
             loading="lazy"
             onError={() => setImgError(true)}
           />
-
-          {/* Soft Tint Overlay for consistent contrast */}
-          <div 
-            className={`absolute inset-0 bg-gradient-to-t ${category.overlayColor || 'from-black/80 via-black/35 to-black/20'} group-hover:from-black/85 group-hover:via-black/45 transition-colors`} 
+          {/* Subtle diagonal sheen sweep on hover */}
+          <div
+            className="pointer-events-none absolute inset-0 -translate-x-full group-hover:translate-x-[200%] transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-white/20 to-transparent skew-x-[-20deg]"
+            aria-hidden="true"
           />
         </>
       ) : (
-        /* Subtle texture / ambient glow for text-only card */
-        <div className="absolute inset-0 bg-gradient-to-tr from-[#A44101]/20 via-transparent to-white/5 opacity-80 group-hover:opacity-100 transition-opacity" />
+        <>
+          <div className="absolute inset-0 bg-gradient-to-tr from-[#A44101]/20 via-transparent to-white/5 opacity-80" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-3 sm:p-4 text-center z-10">
+            <h3 className="text-xs sm:text-sm md:text-[15px] lg:text-base font-black text-white uppercase tracking-wider leading-tight max-w-[90%] font-roboto">
+              {category.name}
+            </h3>
+          </div>
+        </>
       )}
-
-      {/* 3. Center Category Title */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center p-3 sm:p-4 text-center z-10">
-        <h3 className="text-xs sm:text-sm md:text-[15px] lg:text-base font-black text-white uppercase tracking-wider drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] leading-tight max-w-[90%] font-roboto group-hover:scale-105 transition-transform duration-300">
-          {category.name}
-        </h3>
-      </div>
-
-      {/* 4. Bottom-Left Circular Arrow Button matching reference screenshot */}
-      <div className="absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 z-10">
-        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-white/95 backdrop-blur-md text-slate-900 shadow-md flex items-center justify-center group-hover:bg-[#A44101] group-hover:text-white transition-all duration-300">
-          <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-        </div>
-      </div>
     </motion.div>
   );
 };

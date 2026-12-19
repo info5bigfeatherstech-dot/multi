@@ -722,6 +722,33 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       }
     } catch (err: any) {
       const msg = err?.message || 'Quote fetch failed';
+      if (/cart is empty/i.test(msg) && cartItems.length > 0) {
+        try {
+          await restoreCartItems([...cartItems], true);
+          if (deliveryMode === 'standard') {
+            const hint = paymentMode === 'cod' ? 'cod' : 'online';
+            const plan = paymentMode === 'advance' ? 'advance' : 'full';
+            const balanceColl = paymentMode === 'online' ? 'online' : 'cod';
+            const retryRes = await storefrontCheckoutApi.getQuote({
+              addressId: addrIdToUse,
+              paymentMethodHint: hint,
+              paymentPlan: plan,
+              paymentAdvancePercent: plan === 'advance' ? advancePercent : undefined,
+              balanceCollection: balanceColl,
+              couponCode: appliedCoupon || undefined,
+              deliveryMode: 'standard',
+            });
+            if (retryRes && (retryRes.quoteId || retryRes.amountPayable !== undefined || retryRes.isDeliverable === false)) {
+              setServerQuote({ ...retryRes, deliveryMode: 'standard' });
+              if (retryRes.quoteId) setQuotedFingerprint(quoteKeyAtFetch);
+              setQuoteError(null);
+              return;
+            }
+          }
+        } catch {
+          // fall through to normal error handling
+        }
+      }
       setQuoteError(msg);
       setServerQuote(null);
       setQuotedFingerprint(null);
@@ -985,8 +1012,30 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             }
           }
         } catch (quoteErr: any) {
-          lastQuoteErr = quoteErr?.message || null;
-          setQuoteError(lastQuoteErr);
+          const qMsg = quoteErr?.message || '';
+          if (/cart is empty/i.test(qMsg) && cartItems.length > 0 && !usingSameDay) {
+            try {
+              await restoreCartItems([...cartItems], true);
+              activeQuote = await storefrontCheckoutApi.getQuote({
+                addressId: effectiveAddressId,
+                paymentMethodHint: paymentMethod,
+                paymentPlan: plan,
+                paymentAdvancePercent: plan === 'advance' ? advancePercent : undefined,
+                balanceCollection,
+                couponCode: appliedCoupon || undefined,
+                deliveryMode: 'standard',
+              });
+              if (activeQuote?.quoteId || activeQuote?.isDeliverable === false) {
+                setServerQuote({ ...activeQuote, deliveryMode: 'standard' });
+              }
+            } catch (retryErr: any) {
+              lastQuoteErr = retryErr?.message || qMsg;
+              setQuoteError(lastQuoteErr);
+            }
+          } else {
+            lastQuoteErr = qMsg || null;
+            setQuoteError(lastQuoteErr);
+          }
           console.warn('Quote generation error:', lastQuoteErr);
         }
       }

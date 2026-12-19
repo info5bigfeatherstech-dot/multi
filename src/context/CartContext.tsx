@@ -38,7 +38,7 @@ interface CartContextType {
   removeFromCart: (id: string) => void;
   updateQty: (id: string, delta: number) => void;
   clearCart: () => void;
-  restoreCartItems: (items: CartItem[]) => Promise<void>;
+  restoreCartItems: (items: CartItem[], forceSync?: boolean) => Promise<void>;
   totalCount: number;
   subtotal: number;
   totalOriginal: number;
@@ -371,7 +371,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const restoreCartItems = async (items: CartItem[]) => {
+  const restoreCartItems = async (items: CartItem[], forceSync = false) => {
     if (!Array.isArray(items) || items.length === 0) return;
     setCartItems(items);
     try {
@@ -380,10 +380,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (!isAuthenticated()) return;
     try {
-      const res = await storefrontCartApi.getCart();
-      const rawItems = res?.cart?.items || res?.items || (Array.isArray(res) ? res : []);
-      if (Array.isArray(rawItems) && rawItems.length > 0) {
-        return; // Backend still has the cart items — no need to re-add
+      if (!forceSync) {
+        const res = await storefrontCartApi.getCart();
+        const rawItems = res?.cart?.items || res?.items || (Array.isArray(res) ? res : []);
+        if (Array.isArray(rawItems) && rawItems.length > 0) {
+          return; // Backend still has the cart items — no need to re-add
+        }
       }
       for (const it of items) {
         const targetId = it.productId || it.id;
