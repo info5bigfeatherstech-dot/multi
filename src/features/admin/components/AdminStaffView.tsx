@@ -126,16 +126,34 @@ export const AdminStaffView: React.FC = () => {
     }));
   };
 
+  const isValidStaffPhone = (phone: string) => {
+    const cleaned = phone.replace(/[\s-]/g, '');
+    if (!cleaned) return true;
+    return /^(\+91)?[6-9]\d{9}$/.test(cleaned);
+  };
+
+  const sanitizePhoneInput = (val: string) => {
+    const stripped = val.replace(/[^\d+]/g, '');
+    if (stripped.startsWith('+')) {
+      return '+' + stripped.slice(1).replace(/\+/g, '').slice(0, 12);
+    }
+    return stripped.replace(/\+/g, '').slice(0, 10);
+  };
+
   const handleSubmitAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStaff.name.trim() || !newStaff.email.trim()) return;
+    if (newStaff.phone.trim() && !isValidStaffPhone(newStaff.phone)) {
+      showToast('Please enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +919876543210)', 'error');
+      return;
+    }
 
     setIsSubmittingAdd(true);
     try {
       await adminStaffApi.createStaff({
         name: newStaff.name.trim(),
         email: newStaff.email.trim(),
-        phone: newStaff.phone.trim() || undefined,
+        phone: newStaff.phone.replace(/[\s-]/g, '').trim() || undefined,
         role: newStaff.role,
         password: newStaff.password.trim() || undefined,
       });
@@ -168,11 +186,15 @@ export const AdminStaffView: React.FC = () => {
   const handleSubmitEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStaff) return;
+    if (editingStaff.phone?.trim() && !isValidStaffPhone(editingStaff.phone)) {
+      showToast('Please enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +919876543210)', 'error');
+      return;
+    }
 
     try {
       await adminStaffApi.updateStaff(editingStaff.id, {
         name: editingStaff.name,
-        phone: editingStaff.phone,
+        phone: editingStaff.phone ? editingStaff.phone.replace(/[\s-]/g, '').trim() : editingStaff.phone,
         role: editingStaff.role,
         isActive: editingStaff.isActive,
       });
@@ -723,11 +745,24 @@ export const AdminStaffView: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-700 mb-1">Mobile Phone</label>
                   <input
                     type="tel"
+                    inputMode="numeric"
                     value={newStaff.phone}
-                    onChange={(e) => setNewStaff({ ...newStaff, phone: e.target.value })}
-                    placeholder="+919876543210"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
+                    onChange={(e) => setNewStaff({ ...newStaff, phone: sanitizePhoneInput(e.target.value) })}
+                    placeholder="9876543210 or +919876543210"
+                    pattern="(\+91)?[6-9][0-9]{9}"
+                    title="Enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +919876543210)"
+                    maxLength={13}
+                    className={`w-full px-3.5 py-2 rounded-xl border text-xs bg-white focus:outline-none ${
+                      newStaff.phone && !isValidStaffPhone(newStaff.phone)
+                        ? 'border-rose-400 focus:border-rose-500'
+                        : 'border-slate-300 focus:border-[#A44101]'
+                    }`}
                   />
+                  {newStaff.phone && !isValidStaffPhone(newStaff.phone) && (
+                    <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                      Enter a valid 10-digit mobile number (e.g. 9876543210)
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -847,10 +882,24 @@ export const AdminStaffView: React.FC = () => {
                   <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
                   <input
                     type="tel"
+                    inputMode="numeric"
                     value={editingStaff.phone || ''}
-                    onChange={(e) => setEditingStaff({ ...editingStaff, phone: e.target.value })}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:outline-none focus:border-[#A44101]"
+                    onChange={(e) => setEditingStaff({ ...editingStaff, phone: sanitizePhoneInput(e.target.value) })}
+                    placeholder="9876543210 or +919876543210"
+                    pattern="(\+91)?[6-9][0-9]{9}"
+                    title="Enter a valid 10-digit Indian mobile number (e.g. 9876543210 or +919876543210)"
+                    maxLength={13}
+                    className={`w-full px-3.5 py-2 rounded-xl border text-xs bg-white focus:outline-none ${
+                      editingStaff.phone && !isValidStaffPhone(editingStaff.phone)
+                        ? 'border-rose-400 focus:border-rose-500'
+                        : 'border-slate-300 focus:border-[#A44101]'
+                    }`}
                   />
+                  {editingStaff.phone && !isValidStaffPhone(editingStaff.phone) && (
+                    <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                      Enter a valid 10-digit mobile number (e.g. 9876543210)
+                    </p>
+                  )}
                 </div>
 
                 <div>
