@@ -95,8 +95,5 @@ export function normalizeShippingSpeed(value: unknown): ShippingSpeed {
 
 export function isSameDayOrderRecord(order: any): boolean {
   if (!order || typeof order !== 'object') return false;
-  if (order.fulfillmentMode === 'same_day' || order.enquiryType === 'same_day') return true;
-  if (order.deliveryMode === 'same_day') return true;
-  if (order.sameDay && typeof order.sameDay === 'object') return true;
-  return false;
+  return String(order.fulfillmentMode || '').trim().toLowerCase() === 'same_day';
 }

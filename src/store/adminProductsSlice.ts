@@ -620,9 +620,10 @@ const loadInitialState = (): AdminProductsState => {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.products) && parsed.products.length > 0) {
+      if (parsed && (Array.isArray(parsed.categories) || Array.isArray(parsed.products))) {
         return {
-          products: parsed.products.map(sanitizeProduct),
+          // Live catalog always comes from the API. Do not restore a partial local product cache.
+          products: [],
           categories: parsed.categories || DEFAULT_CATEGORIES,
           inventoryLogs: parsed.inventoryLogs || DEFAULT_INVENTORY_LOGS,
           selectedProductIds: [],
@@ -636,7 +637,7 @@ const loadInitialState = (): AdminProductsState => {
   }
 
   return {
-    products: DEFAULT_PRODUCTS,
+    products: [],
     categories: DEFAULT_CATEGORIES,
     inventoryLogs: DEFAULT_INVENTORY_LOGS,
     selectedProductIds: [],
@@ -648,8 +649,8 @@ const loadInitialState = (): AdminProductsState => {
 const saveStateToStorage = (state: AdminProductsState) => {
   if (typeof window === 'undefined') return;
   try {
+    // Persist only lightweight admin metadata. Full product catalogs can exceed localStorage quota.
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      products: state.products,
       categories: state.categories,
       inventoryLogs: state.inventoryLogs,
       availableBadges: state.availableBadges,
@@ -914,7 +915,7 @@ export const adminProductsSlice = createSlice({
 
     // 16. Load Live Products from Backend
     setProductsFromApi: (state, action: PayloadAction<any[]>) => {
-      if (Array.isArray(action.payload) && action.payload.length > 0) {
+      if (Array.isArray(action.payload)) {
         state.products = action.payload.map(sanitizeProduct);
         state.lastUpdated = new Date().toISOString();
         saveStateToStorage(state);

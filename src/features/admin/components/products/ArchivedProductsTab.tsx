@@ -13,6 +13,7 @@ import {
 import { useAppDispatch, useAppSelector } from '../../../../store/hooks';
 import { AdminProduct, restoreProduct } from '../../../../store/adminProductsSlice';
 import { adminProductsApi } from '../../../../api/adminApi';
+import { fetchAllArchivedAdminProducts, mapAdminProductFromApi } from '../../adminCatalogLoader';
 import { toast } from 'react-hot-toast';
 
 const getCategoryLabel = (cat: any): string => {
@@ -45,55 +46,26 @@ export const ArchivedProductsTab: React.FC<ArchivedProductsTabProps> = () => {
       if (showToast) setIsRefreshing(true);
       else setIsLoading(true);
 
-      const res = await adminProductsApi.getArchived({ limit: 100 });
+      const res = await fetchAllArchivedAdminProducts({ force: showToast });
       
-      const rawList = res?.products || res?.data || (Array.isArray(res) ? res : []);
-      
-      // Map API products to AdminProduct format
-      const mappedList: AdminProduct[] = rawList.map((p: any) => {
-        const firstVariant = p.variants?.[0] || {};
-        let price = p.price ?? firstVariant.price ?? 0;
-        if (typeof price === 'object') {
-          price = Number(price.sale ?? price.base ?? 0);
-        }
+      const rawList = Array.isArray(res?.products) ? res.products : [];
+      const mappedList: AdminProduct[] = rawList.map((p: any) => ({
+        ...mapAdminProductFromApi(p),
+        status: 'Archived',
+      }));
 
-        let originalPrice = price;
-        if (firstVariant.price && typeof firstVariant.price === 'object') {
-          originalPrice = Number(firstVariant.price.base ?? firstVariant.mrp ?? price);
-        }
-
-        return {
-          id: p._id || p.id || p.sku || `arch_${Math.random()}`,
-          title: p.title || p.name || 'Untitled Product',
-          description: p.description || '',
-          category: p.category?.name || p.category || 'General',
-          currentPrice: Number(price) || 0,
-          originalPrice: Number(originalPrice) || Number(price) || 0,
-          sku: p.sku || p.slug || '',
-          slug: p.slug || '',
-          stock: p.stock ?? firstVariant.inventory_quantity ?? 0,
-          image: p.image?.url || p.imageUrl || p.images?.[0]?.url || 'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=300&q=80',
-          status: 'Archived',
-          rating: p.rating || 5,
-          reviews: p.reviews || 0,
-          discountPercentage: 0,
-          lowStockThreshold: 10,
-          dateAdded: p.createdAt || new Date().toISOString(),
-          createdAt: p.createdAt || new Date().toISOString(),
-          updatedAt: p.updatedAt || new Date().toISOString(),
-        };
-      });
-
-      // Merge with any Redux store products marked as 'Archived' that might not yet be synced on the remote mock
+      // Merge with Redux archived products, including channel-archived items.
       const reduxArchived = reduxProducts.filter(
         (p) => p.status === 'Archived'
       );
 
       const mergedMap = new Map<string, AdminProduct>();
-      mappedList.forEach((p) => mergedMap.set(p.sku || p.id, p));
+      mappedList.forEach((p) => {
+        if (p.id) mergedMap.set(String(p.id), p);
+      });
       reduxArchived.forEach((p) => {
-        const key = p.sku || p.id;
-        if (!mergedMap.has(key)) {
+        const key = String(p.id || p.sku || '');
+        if (key && !mergedMap.has(key)) {
           mergedMap.set(key, p);
         }
       });
@@ -104,12 +76,12 @@ export const ArchivedProductsTab: React.FC<ArchivedProductsTabProps> = () => {
       if (showToast) {
         toast.success(`Archived catalog synced! (${finalArchived.length} products)`);
       }
-    } catch {
-      // Fallback directly to local redux store archived products if API is unavailable
+    } catch (err: any) {
       const localArchived = reduxProducts.filter(
         (p) => p.status === 'Archived'
       );
       setArchivedProducts(localArchived);
+      toast.error(err?.message || 'Could not load archived products');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);

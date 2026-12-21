@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Search, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminSameDayDeliveryApi } from '../../api/adminApi';
+import { mockAdminStore } from '../admin/mockAdminStore';
+import { canViewOrdersRevenue } from '../admin/roles';
 import { AdminSameDayOrderDetailView } from './AdminSameDayOrderDetailView';
 import {
   Select,
@@ -39,6 +41,7 @@ function formatDateTime(iso: unknown) {
 }
 
 export const AdminSameDayOrdersPanel: React.FC = () => {
+  const canSeeRevenue = canViewOrdersRevenue(mockAdminStore.getCurrentUser()?.role);
   const [tab, setTab] = useState<SddTab>('pending');
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
@@ -132,19 +135,21 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
         { label: 'Total orders', value: '—' },
         { label: 'Pending', value: '—' },
         { label: 'Completed', value: '—' },
-        { label: 'Revenue', value: '—' },
+        ...(canSeeRevenue ? [{ label: 'Revenue', value: '—' }] : []),
       ];
     }
     return [
       { label: 'Total orders', value: String(t.totalOrders ?? 0) },
       { label: 'Pending', value: String(t.totalPendingOrders ?? 0) },
       { label: 'Completed', value: String(t.totalCompletedOrders ?? 0) },
-      {
-        label: 'Revenue',
-        value: t.totalRevenueInr != null ? formatInr(t.totalRevenueInr) : '—',
-      },
+      ...(canSeeRevenue
+        ? [{
+            label: 'Revenue',
+            value: t.totalRevenueInr != null ? formatInr(t.totalRevenueInr) : '—',
+          }]
+        : []),
     ];
-  }, [summary]);
+  }, [summary, canSeeRevenue]);
 
   const visibleIds = useMemo(() => orders.map((o) => String(o.orderId)), [orders]);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedOrderIds.includes(id));
@@ -271,7 +276,7 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div className={`grid grid-cols-2 gap-2.5 ${canSeeRevenue ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
         {stats.map((stat) => (
           <div
             key={stat.label}

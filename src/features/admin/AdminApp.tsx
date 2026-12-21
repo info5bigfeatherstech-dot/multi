@@ -25,8 +25,11 @@ import { AdminGiftEnquiriesView } from './components/enquiries/AdminGiftEnquirie
 import { AdminSupportTicketsView } from './components/AdminSupportTicketsView';
 import { AdminSameDayOrdersPanel } from '../sameDayDelivery';
 
-import { refreshAdminAccessToken, clearAdminTokens } from '../../api';
-import { canAccessAdminTab, getDefaultAdminTabForRole } from './roles';
+import { refreshAdminAccessToken, clearAdminTokens, adminAuthApi, adminStaffApi, isAdminAccessTokenExpired } from '../../api';
+import { store } from '../../store/store';
+import { setProductsFromApi } from '../../store/adminProductsSlice';
+import { fetchAllAdminProducts, mapAdminProductFromApi } from './adminCatalogLoader';
+import { canAccessAdminTab, canViewOrdersRevenue, getDefaultAdminTabForRole, isPackingViewerRole } from './roles';
 
 interface AdminAppProps {
   onBackToStore?: () => void;
@@ -35,13 +38,16 @@ interface AdminAppProps {
 export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(() => {
     if (typeof window !== 'undefined') {
-      const hasToken = localStorage.getItem('admin_access_token');
-      const existing = mockAdminStore.getCurrentUser();
-      if (hasToken && hasToken.split('.').length === 3 && existing) {
-        return existing;
-      }
+      return mockAdminStore.getCurrentUser();
     }
     return null;
+  });
+
+  const [sessionReady, setSessionReady] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    const existing = mockAdminStore.getCurrentUser();
+    if (!existing) return true;
+    return !isAdminAccessTokenExpired(localStorage.getItem('admin_access_token'));
   });
 
   const [currentTab, setCurrentTab] = useState<AdminTab>(() => {
@@ -104,12 +110,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
   // Keep state synced with localStorage updates & token verification
   useEffect(() => {
     const unsubscribe = mockAdminStore.subscribe(() => {
-      const hasToken = localStorage.getItem('admin_access_token');
-      if (hasToken) {
-        setCurrentUser(mockAdminStore.getCurrentUser());
-      } else {
-        setCurrentUser(null);
-      }
+      setCurrentUser(mockAdminStore.getCurrentUser());
     });
     return () => unsubscribe();
   }, []);
@@ -120,6 +121,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       clearAdminTokens();
       mockAdminStore.logout();
       setCurrentUser(null);
+      setSessionReady(true);
     };
 
     const handleAdminAuthSuccess = () => {
@@ -130,16 +132,14 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
     window.addEventListener('abb_admin_forbidden', handleAdminForbidden);
     window.addEventListener('abb_admin_auth_success', handleAdminAuthSuccess);
 
-    // If currentUser exists but access token is missing, attempt refresh via refresh token
-    if (currentUser && !localStorage.getItem('admin_access_token')) {
-      refreshAdminAccessToken().then((token) => {
-        if (!token) {
-          // If refresh failed, force logout
-          clearAdminTokens();
-          mockAdminStore.logout();
-          setCurrentUser(null);
-        }
-      });
+    // Restore the admin session from the httpOnly refresh cookie when the access token is gone or expired.
+    // A 401/403 refresh failure already emits abb_admin_forbidden and signs the user out.
+    if (!currentUser) {
+      setSessionReady(true);
+    } else if (isAdminAccessTokenExpired(localStorage.getItem('admin_access_token'))) {
+      void refreshAdminAccessToken().finally(() => setSessionReady(true));
+    } else {
+      setSessionReady(true);
     }
 
     return () => {
@@ -147,6 +147,53 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       window.removeEventListener('abb_admin_auth_success', handleAdminAuthSuccess);
     };
   }, [currentUser]);
+
+  // Load the full catalog even if the admin opens Orders before Products.
+  useEffect(() => {
+    if (!currentUser) return;
+    if (store.getState().adminProducts.products.length > 0) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetchAllAdminProducts();
+        if (cancelled) return;
+        if (store.getState().adminProducts.products.length > 0) return;
+        store.dispatch(setProductsFromApi(res.products.map(mapAdminProductFromApi)));
+      } catch {
+        // Products view shows the retry banner if the catalog still cannot load.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!sessionReady || !currentUser) return;
+    let cancelled = false;
+    adminStaffApi.getMyProfile()
+      .then((me) => {
+        if (cancelled) return;
+        const staff = me?.staff || me?.user || me;
+        if (!staff?.role) return;
+        const updated = mockAdminStore.updateSession({
+          id: staff.id || staff._id || currentUser.id,
+          name: staff.name || currentUser.name,
+          email: staff.email || currentUser.email,
+          role: staff.role,
+          permissions: staff.permissions || currentUser.permissions,
+        });
+        if (updated) setCurrentUser(updated);
+      })
+      .catch(() => {
+        // Keep the existing session if profile refresh fails.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionReady, currentUser?.id]);
 
   // Enforce role-based access: redirect if currentTab is not permitted for the signed-in staff role
   useEffect(() => {
@@ -172,12 +219,13 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
   };
 
   const handleSignOut = () => {
-    clearAdminTokens();
-    mockAdminStore.logout();
-    setCurrentUser(null);
-    if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', '/admin/login');
-    }
+    void adminAuthApi.logout().finally(() => {
+      mockAdminStore.logout();
+      setCurrentUser(null);
+      if (typeof window !== 'undefined') {
+        window.history.pushState(null, '', '/admin/login');
+      }
+    });
   };
 
   // Sync popstate for browser back/forward buttons inside admin
@@ -263,6 +311,14 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
     }
   };
 
+  if (!sessionReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
+        Restoring admin session...
+      </div>
+    );
+  }
+
   // Route Guard: if not authenticated, render Login view
   if (!currentUser) {
     return (
@@ -290,7 +346,11 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       )}
 
       {currentTab === 'orders' && (
-        <AdminOrdersView initialStatusFilter={orderFilter} />
+        <AdminOrdersView
+          initialStatusFilter={orderFilter}
+          viewOnly={isPackingViewerRole(currentUser.role)}
+          showRevenue={canViewOrdersRevenue(currentUser.role)}
+        />
       )}
 
       {currentTab === 'same-day-orders' && <AdminSameDayOrdersPanel />}

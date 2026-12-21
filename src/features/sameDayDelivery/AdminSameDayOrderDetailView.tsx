@@ -2,6 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CreditCard, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminSameDayDeliveryApi } from '../../api/adminApi';
+import {
+  gatewaySessionClassForTone,
+  resolveAdminOrderPaymentDisplay,
+} from '../admin/adminOrderPaymentDisplay';
 
 interface AdminSameDayOrderDetailViewProps {
   orderId: string;
@@ -433,32 +437,41 @@ export const AdminSameDayOrderDetailView: React.FC<AdminSameDayOrderDetailViewPr
       : paymentMethodRaw.includes('razorpay') || paymentMethodRaw === 'online' || paymentMethodRaw === 'prepaid'
         ? 'Online (Razorpay)'
         : paymentMethodRaw.replace(/_/g, ' ');
-  const billTotal = Number(order.totalAmount) || 0;
-  const amountPaid = Number(order.amountPaidInr) || 0;
-  const balanceDue = Number(
-    order.balanceDueInr != null ? order.balanceDueInr : Math.max(0, billTotal - amountPaid)
-  );
-  const paidAtRaw =
-    order.paymentInfo?.paidAt ||
-    order.paymentInfo?.sessions?.[0]?.paidAt ||
-    null;
-  const paidAtLabel = paidAtRaw
-    ? formatDateHeader(paidAtRaw)
-    : String(order.paymentStatus || '').toLowerCase() === 'paid'
-      ? '—'
-      : 'Not paid yet';
-  const razorpayOrderId =
-    order.paymentInfo?.razorpayOrderId ||
-    order.paymentInfo?.sessions?.[0]?.razorpayOrderId ||
-    '—';
-  const razorpayPaymentId =
-    order.paymentInfo?.razorpayPaymentId ||
-    order.paymentInfo?.sessions?.[0]?.razorpayPaymentId ||
-    '—';
-  const gatewaySessionStatus = String(
-    order.paymentInfo?.status || order.paymentInfo?.sessions?.[0]?.status || order.paymentStatus || '—'
-  ).replace(/_/g, ' ');
-  const refundStatus = order.returnInfo?.status || null;
+  const paymentDisplay = resolveAdminOrderPaymentDisplay(order);
+  const billTotal = Number(paymentDisplay.billTotalInr || order.totalAmount) || 0;
+  const amountPaid = Number(paymentDisplay.amountPaidInr) || 0;
+  const collectionDue = Number(paymentDisplay.collectionDueInr) || 0;
+  const paidAtLabel =
+    paymentDisplay.paidAtState === 'paid' && paymentDisplay.paidAt
+      ? formatDateHeader(paymentDisplay.paidAt)
+      : paymentDisplay.paidAtState === 'paid_missing_timestamp'
+        ? '—'
+        : 'Not paid yet';
+  const razorpayOrderId = paymentDisplay.razorpayOrderIdDisplay;
+  const razorpayPaymentId = paymentDisplay.razorpayPaymentIdDisplay;
+  const gatewaySessionStatus = paymentDisplay.gatewaySessionLabel;
+  const gatewaySessionClass = gatewaySessionClassForTone(paymentDisplay.gatewaySessionTone);
+  const collectionValueClass =
+    paymentDisplay.collectionKind === 'due'
+      ? 'text-amber-600'
+      : paymentDisplay.collectionKind === 'not_collected'
+        ? 'text-rose-600'
+        : 'text-blue-600';
+  const refundedAmount = Number(paymentDisplay.refundedInr || 0);
+  const collectionValueText =
+    paymentDisplay.collectionKind === 'due'
+      ? `${formatInr(collectionDue)} to collect`
+      : paymentDisplay.collectionKind === 'not_collected'
+        ? 'No payment captured'
+        : paymentDisplay.refundStatus === 'processed'
+          ? `${formatInr(refundedAmount)} refunded`
+          : paymentDisplay.refundStatus === 'pending'
+            ? `${formatInr(refundedAmount)} refund pending`
+            : paymentDisplay.refundStatus === 'failed'
+              ? 'Refund failed'
+              : paymentDisplay.refundStatus === 'unavailable'
+                ? 'Refund unavailable'
+                : 'Nothing left to collect';
   const paymentStatusLower = String(order.paymentStatus || '').toLowerCase();
   const paymentBadgeClass =
     paymentStatusLower === 'paid'
@@ -634,13 +647,15 @@ export const AdminSameDayOrderDetailView: React.FC<AdminSameDayOrderDetailViewPr
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">Payment details</h3>
-                    <p className="text-xs text-slate-400 mt-0.5">Money paid vs still due</p>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {paymentDisplay.refundStatus !== 'none' ? 'Payment and refund details' : 'Money paid vs still due'}
+                    </p>
                   </div>
                 </div>
                 <span
                   className={`px-3 py-0.5 rounded-full text-xs font-semibold border capitalize ${paymentBadgeClass}`}
                 >
-                  {String(order.paymentStatus || '—').replace(/_/g, ' ')}
+                  {paymentDisplay.paymentStatusLabel}
                 </span>
               </div>
 
@@ -655,17 +670,37 @@ export const AdminSameDayOrderDetailView: React.FC<AdminSameDayOrderDetailViewPr
                   <span className="font-bold text-slate-900">{formatInr(billTotal)}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-500">Already paid</span>
+                  <span className="text-slate-500">Amount paid</span>
                   <span className="font-bold text-blue-600">{formatInr(amountPaid)}</span>
                 </div>
+                {paymentDisplay.refundStatus !== 'none' ? (
+                  <>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-500">Refund amount</span>
+                      <span className="font-bold text-slate-900">{formatInr(refundedAmount)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-500">Refund status</span>
+                      <span className="font-bold text-slate-900">{paymentDisplay.refundStatusLabel}</span>
+                    </div>
+                  </>
+                ) : null}
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-slate-700 font-medium">
-                    {balanceDue <= 0.01 ? 'All clear' : 'Balance due'}
+                    {paymentDisplay.collectionLabel}
                   </span>
-                  <span className={`font-bold ${balanceDue <= 0.01 ? 'text-blue-600' : 'text-amber-600'}`}>
-                    {balanceDue <= 0.01 ? 'Nothing left to collect' : `${formatInr(balanceDue)} to collect`}
+                  <span className={`font-bold ${collectionValueClass}`}>
+                    {collectionValueText}
                   </span>
                 </div>
+                {paymentDisplay.showNotCollectedReason && paymentDisplay.notCollectedReason ? (
+                  <div className="rounded-lg border border-rose-100 bg-rose-50/70 px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-rose-500">
+                      Why payment was not collected
+                    </p>
+                    <p className="text-sm text-rose-900 mt-1">{paymentDisplay.notCollectedReason}</p>
+                  </div>
+                ) : null}
                 {Number(order.tax) > 0 && (
                   <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-200/80">
                     <span>Tax</span>
@@ -687,14 +722,6 @@ export const AdminSameDayOrderDetailView: React.FC<AdminSameDayOrderDetailViewPr
                   <span className="text-slate-500">Paid at</span>
                   <span className="font-medium text-slate-800">{paidAtLabel}</span>
                 </div>
-                {refundStatus && (
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-500">Refund status</span>
-                    <span className="font-medium text-slate-800 capitalize">
-                      {String(refundStatus).replace(/_/g, ' ')}
-                    </span>
-                  </div>
-                )}
               </div>
             </div>
 
@@ -718,9 +745,19 @@ export const AdminSameDayOrderDetailView: React.FC<AdminSameDayOrderDetailViewPr
                   {razorpayPaymentId}
                 </div>
               </div>
+              {paymentDisplay.refundStatus !== 'none' ? (
+                <div>
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Razorpay refund
+                  </div>
+                  <div className="font-mono text-xs text-slate-800 break-all select-all mt-0.5">
+                    {paymentDisplay.razorpayRefundIdDisplay}
+                  </div>
+                </div>
+              ) : null}
               <div className="text-xs text-slate-600 pt-0.5">
                 Gateway session:{' '}
-                <span className="font-semibold text-blue-600 capitalize">{gatewaySessionStatus}</span>
+                <span className={gatewaySessionClass}>{gatewaySessionStatus}</span>
               </div>
             </div>
           </div>

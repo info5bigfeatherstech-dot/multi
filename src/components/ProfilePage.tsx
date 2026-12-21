@@ -36,6 +36,14 @@ import {
 } from "../api";
 import { OrderDetailTrackingView } from "./profile/OrderDetailTrackingView";
 import {
+  resolveCustomerCheckoutState,
+} from "../utils/customerCheckoutPayment";
+import {
+  isProductReturnInfo,
+  resolveCustomerOrderPaymentDisplay,
+} from "../utils/customerOrderPaymentDisplay";
+import { CustomerOrderPaymentChips } from "./profile/CustomerOrderPaymentChips";
+import {
   persistUserPhone,
   getPersistedUserPhone,
   isAuthenticated,
@@ -586,8 +594,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const hasLoadedOrdersRef = useRef(false);
 
-  const loadOrders = useCallback(async (force = false) => {
+    const loadOrders = useCallback(async (force = false) => {
     if (hasLoadedOrdersRef.current && !force) return;
+    const showFullLoader = !hasLoadedOrdersRef.current;
     hasLoadedOrdersRef.current = true;
 
     // 3. Clean out legacy dummy mock orders from storage
@@ -605,7 +614,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     } catch {}
 
     // 4. Fetch Live Orders from Backend API
-    setIsLoadingOrders(true);
+    if (showFullLoader) setIsLoadingOrders(true);
     setOrdersError(null);
     storefrontCheckoutApi
       .getMyOrders()
@@ -636,15 +645,22 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               (o._id ? localOrdersMap[o._id] : {}) ||
               {};
 
+            const checkoutState = resolveCustomerCheckoutState(o);
             const status =
-              o.orderStatus || o.status || local.status || "Confirmed";
+              o.orderStatus || o.status || local.status || "Pending";
             let statusColor =
               "text-[#A44101] bg-[#A44101]/10 border-[#A44101]/25";
             let trackingStep = 1;
 
             let displayStatus = status;
             const s = String(status).toLowerCase();
-            if (s.includes("return") || o.returnInfo?.status) {
+            if (checkoutState.paymentPending) {
+              displayStatus = checkoutState.customerStatusLabel || "Payment pending";
+              statusColor = checkoutState.canRetryPayment
+                ? "text-amber-800 bg-amber-50 border-amber-300"
+                : "text-slate-700 bg-slate-100 border-slate-300";
+              trackingStep = 0;
+            } else if (s.includes("return") || isProductReturnInfo(o.returnInfo)) {
               const rStatus = o.returnInfo?.status
                 ? String(o.returnInfo.status).replace("_", " ")
                 : "Return Requested";
@@ -835,7 +851,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               o.shipping?.estimatedDelivery ||
               o.shippingSnapshot?.estimatedDelivery;
             let resolvedEta = "";
-            if (rawEst) {
+            if (checkoutState.paymentPending) {
+              resolvedEta = checkoutState.canRetryPayment
+                ? "Complete payment to place this order"
+                : "Payment window ended";
+            } else if (rawEst) {
               const d = new Date(rawEst);
               resolvedEta = !isNaN(d.getTime())
                 ? `Delivery Expected: ${d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}`
@@ -850,6 +870,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               resolvedEta = `Delivery Expected: ${d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}`;
             } else if (s.includes("deliver")) {
               resolvedEta = "Delivered";
+            } else if (s.includes("cancel")) {
+              resolvedEta = "Cancelled";
             } else {
               resolvedEta = "Awaiting Dispatch";
             }
@@ -897,9 +919,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                 local.paymentMethod ||
                 "Online Payment",
               paymentStatus:
-                o.paymentStatus ||
-                o.payment?.status ||
-                (s.includes("pending") ? "Pending" : "Completed"),
+                checkoutState.paymentPending
+                  ? "Pending"
+                  : o.paymentStatus ||
+                    o.payment?.status ||
+                    (s.includes("pending") ? "Pending" : "Completed"),
+              customerPaymentDisplay: resolveCustomerOrderPaymentDisplay(o),
+              customerCheckout: checkoutState,
+              canRetryPayment: checkoutState.canRetryPayment,
               shippingAddress: {
                 name: recipientName,
                 phone: recipientPhone,
@@ -1011,14 +1038,40 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   });
 
                   if (parsed.length > 0) {
+                    const detailStatus = String(
+                      detail?.orderStatus || detail?.status || "",
+                    ).toLowerCase();
+                    const detailCheckout = resolveCustomerCheckoutState(detail);
                     setOrders((prev) =>
-                      prev.map((ord) =>
-                        ord.id === oId ||
-                        ord.orderId === oId ||
-                        (o._id && ord._id === o._id)
-                          ? { ...ord, items: parsed, itemCount: parsed.length }
-                          : ord,
-                      ),
+                      prev.map((ord) => {
+                        const sameOrder =
+                          ord.id === oId ||
+                          ord.orderId === oId ||
+                          (o._id && ord._id === o._id);
+                        if (!sameOrder) return ord;
+                        const nextStatus = detailCheckout.paymentPending
+                          ? detailCheckout.customerStatusLabel || "Payment pending"
+                          : detail?.orderStatus || detail?.status || ord.status;
+                        return {
+                          ...ord,
+                          items: parsed,
+                          itemCount: parsed.length,
+                          status: nextStatus,
+                          statusColor: detailStatus.includes("cancel")
+                            ? "text-rose-700 bg-rose-50 border-rose-200"
+                            : ord.statusColor,
+                          eta: detailStatus.includes("cancel")
+                            ? "Cancelled"
+                            : ord.eta,
+                          paymentStatus:
+                            detail?.paymentStatus || ord.paymentStatus,
+                          customerPaymentDisplay:
+                            resolveCustomerOrderPaymentDisplay(detail),
+                          customerCheckout: detailCheckout,
+                          returnInfo: detail?.returnInfo || ord.returnInfo,
+                          raw: { ...(ord.raw || {}), ...detail },
+                        };
+                      }),
                     );
                   }
                 }
@@ -1026,21 +1079,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               .catch(() => {});
           });
         } else {
-          // If server returned 0 orders, check if there are genuine session orders from checkout
-          try {
-            const saved = localStorage.getItem("abb_user_orders_v1");
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              if (Array.isArray(parsed)) {
-                const realSessionOrders = parsed.filter(
-                  (p: any) =>
-                    p.id && p.id !== "OFB-92841" && p.id !== "OFB-84912",
-                );
-                setOrders(realSessionOrders);
-                return;
-              }
-            }
-          } catch {}
+          // Live API is the source of truth. Do not resurrect hidden unpaid checkouts from localStorage.
           setOrders([]);
         }
       })
@@ -1691,6 +1730,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       initialOrder={matchedOrder}
                       onBack={() => {
                         setSelectedOrderIdForInsideView(null);
+                        loadOrders(true);
                         if (typeof window !== "undefined") {
                           window.history.pushState(null, "", "/order");
                         }
@@ -1892,11 +1932,34 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                                         : "items"}
                                     </span>
                                   </div>
+                                  <div className="mt-2">
+                                    <CustomerOrderPaymentChips
+                                      display={resolveCustomerOrderPaymentDisplay(
+                                        order.raw || order,
+                                      )}
+                                      paymentPending={Boolean(
+                                        order.customerCheckout?.paymentPending,
+                                      )}
+                                      variant="compact"
+                                    />
+                                  </div>
                                 </div>
                               </div>
 
                               {/* Actions on right */}
                               <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                                {order.canRetryPayment ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenInsideOrder(order.id);
+                                    }}
+                                    className="px-4 py-2 rounded-xl bg-[#A44101] hover:bg-[#8d3701] text-white text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                                  >
+                                    Complete payment
+                                  </button>
+                                ) : null}
                                 <button
                                   type="button"
                                   onClick={(e) => {

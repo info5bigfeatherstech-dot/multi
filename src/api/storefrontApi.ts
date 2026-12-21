@@ -118,7 +118,7 @@ export const storefrontAuthApi = {
   },
   logout: async () => {
     try {
-      await apiClient.post("/auth/logout");
+      await apiClient.post("/auth/logout", { portal: "ecomm" });
     } finally {
       clearUserTokens();
     }
@@ -910,7 +910,7 @@ export const storefrontCheckoutApi = {
     }
   },
 
-  // Mark checkout attempt as abandoned
+  // Record Razorpay dismiss without cancelling; unpaid checkout stays retryable until the hold ends.
   abandonOnlineCheckout: async (orderId: string) => {
     try {
       const res = await apiClient.post(`/orders/items/${encodeURIComponent(orderId)}/abandon-online-checkout`, {});

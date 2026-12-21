@@ -646,6 +646,12 @@ export const LabelsBadgesTab: React.FC = () => {
     );
   }, [products, assignSearch]);
 
+  const ASSIGN_VISIBLE_LIMIT = 80;
+  const assignVisibleProducts = useMemo(
+    () => assignFilteredProducts.slice(0, ASSIGN_VISIBLE_LIMIT),
+    [assignFilteredProducts]
+  );
+
   // Helper: Render Icon component
   const renderLabelIcon = (iconName?: string) => {
     switch (iconName) {
@@ -1203,7 +1209,7 @@ export const LabelsBadgesTab: React.FC = () => {
                   <span>No products found matching "{assignSearch}"</span>
                 </div>
               ) : (
-                assignFilteredProducts.map((p) => {
+                assignVisibleProducts.map((p) => {
                   const pKey = (p as any).slug || p.sku || p.id;
                   const isChecked = selectedProductSlugs.includes(pKey);
 
@@ -1254,6 +1260,11 @@ export const LabelsBadgesTab: React.FC = () => {
                     </label>
                   );
                 })
+              )}
+              {assignFilteredProducts.length > ASSIGN_VISIBLE_LIMIT && (
+                <div className="py-3 text-center text-[11px] font-semibold text-slate-500">
+                  Showing {ASSIGN_VISIBLE_LIMIT} of {assignFilteredProducts.length} products. Search to find a specific SKU. Select All still includes every matching product.
+                </div>
               )}
             </div>
 

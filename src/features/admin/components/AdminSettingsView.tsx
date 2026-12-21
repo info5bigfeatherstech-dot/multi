@@ -536,6 +536,12 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
   });
 
   const [labelConfig, setLabelConfig] = useState(defaultLabelConfig);
+  const [labelPickupPreview, setLabelPickupPreview] = useState<{
+    name: string;
+    lines: string[];
+    phone: string;
+    provider: string;
+  }>({ name: '', lines: [], phone: '', provider: '' });
 
   const mapApiLabelSettingsToUi = (data: any) => {
     const s = data?.settings && typeof data.settings === 'object' ? data.settings : data || {};
@@ -616,8 +622,16 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
       const data = await adminShipmozoLabelSettingsApi.getSettings(channel);
       if (data) {
         setLabelConfig(mapApiLabelSettingsToUi(data));
+        const identity = data.pickupIdentity || {};
+        setLabelPickupPreview({
+          name: String(identity.name || ''),
+          lines: Array.isArray(identity.lines) ? identity.lines.map((line: any) => String(line || '').trim()).filter(Boolean) : [],
+          phone: String(identity.phone || ''),
+          provider: String(identity.provider || ''),
+        });
       } else {
         setLabelConfig(defaultLabelConfig());
+        setLabelPickupPreview({ name: '', lines: [], phone: '', provider: '' });
       }
     } catch (err: any) {
       showToast(`Failed to load label settings: ${err.message || 'Error'}`, 'error');
@@ -2806,11 +2820,11 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                             pickup: { ...prev.pickup, sellerName: e.target.value },
                           }))
                         }
-                        placeholder="Name printed under Shipped By"
+                        placeholder="e.g. Offer Wale Baba"
                         className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-slate-50/50 text-xs sm:text-sm text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:border-[#A44101] focus:bg-white transition-all"
                       />
                       <p className="text-[11px] text-slate-400 mt-1">
-                        Optional override for the name printed under Shipped By / return-to.
+                        This name prints under Shipped By. Pickup address stays from the Shiprocket or Shipmozo warehouse.
                       </p>
                     </div>
 
@@ -3353,14 +3367,18 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                         <div className="font-bold text-[9.5px]">Shipped By (if undelivered, return to):</div>
                         {labelConfig.pickup.showPickupName && (
                           <div className="font-semibold text-black">
-                            {labelConfig.pickup.sellerName || 'delhi wesley'}
+                            {labelConfig.pickup.sellerName || labelPickupPreview.name || 'Store'}
                           </div>
                         )}
                         {labelConfig.pickup.showPickupAddress && (
-                          <div>451004</div>
+                          <div>
+                            {(labelPickupPreview.lines.length ? labelPickupPreview.lines : ['Pickup address from courier warehouse']).map((line) => (
+                              <div key={line}>{line}</div>
+                            ))}
+                          </div>
                         )}
                         {labelConfig.pickup.showPickupPhone && (
-                          <div>Ph: 0</div>
+                          <div>Ph: {labelPickupPreview.phone || '—'}</div>
                         )}
                         {labelConfig.pickup.showGstin && labelConfig.pickup.gstin && (
                           <div>GSTIN: {labelConfig.pickup.gstin}</div>
@@ -3515,7 +3533,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
                         </span>
                         <span className="font-semibold shrink-0">
                           {labelConfig.miscellaneous.showPoweredByStore
-                            ? `Powered By ${labelConfig.pickup.sellerName || 'Store'}`
+                            ? `Powered By ${labelConfig.pickup.sellerName || labelPickupPreview.name || 'Store'}`
                             : ''}
                         </span>
                       </div>

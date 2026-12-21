@@ -1185,9 +1185,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         return;
       }
 
-      const itemsSnapshot = [...cartItems];
-      let paymentSucceeded = false;
-
       await storefrontCheckoutApi.processRazorpayPayment({
         orderId: createdOrderId,
         razorpayOrder,
@@ -1219,7 +1216,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             })),
           };
 
-          paymentSucceeded = true;
           savePlacedOrder(orderSummary);
           setPlacedOrderSummary(orderSummary);
           setOrderId(finalId);
@@ -1228,24 +1224,26 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           window.scrollTo({ top: 0, behavior: 'smooth' });
         },
         onFailure: (err) => {
-          if (!paymentSucceeded) {
-            restoreCartItems(itemsSnapshot).catch(() => {});
-          }
-          toast.error(err?.message || 'Payment was not completed.', {
-            id: `rzp-fail-${createdOrderId}`,
-            position: 'top-center',
-            duration: 5000,
-          });
+          toast.error(
+            err?.message ||
+              `Payment was not completed. Order #${createdOrderId} is waiting for payment in My Orders.`,
+            {
+              id: `rzp-fail-${createdOrderId}`,
+              position: 'top-center',
+              duration: 6000,
+            }
+          );
         },
         onDismiss: () => {
-          if (!paymentSucceeded) {
-            restoreCartItems(itemsSnapshot).catch(() => {});
-          }
-          toast(`Checkout dismissed. Order #${createdOrderId} is saved in pending status.`, {
-            id: `rzp-dismiss-${createdOrderId}`,
-            position: 'top-center',
-            icon: 'ℹ️',
-          });
+          toast(
+            `Payment pending for order #${createdOrderId}. Complete payment from My Orders before the payment window ends.`,
+            {
+              id: `rzp-dismiss-${createdOrderId}`,
+              position: 'top-center',
+              icon: 'ℹ️',
+              duration: 7000,
+            }
+          );
         },
       });
 

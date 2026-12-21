@@ -3,16 +3,18 @@ import {
   Search, 
   ShoppingBag, 
   RefreshCw,
-  ExternalLink,
   Truck,
   CheckCircle2,
   Clock,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Download,
 } from 'lucide-react';
-import { OrderStatus, AdminOrder } from '../mockAdminStore';
+import { OrderStatus, AdminOrder, mockAdminStore } from '../mockAdminStore';
 import { adminOrdersApi, apiClient } from '../../../api';
+import { canViewOrdersRevenue } from '../roles';
 import { AdminOrderDetailView } from './AdminOrderDetailView';
+import { AdminOrderFulfillmentPanel } from './AdminOrderFulfillmentPanel';
 import {
   canAdminBulkConfirmOrderRow,
   canAdminBulkCancelOrderRow,
@@ -36,6 +38,8 @@ import toast from 'react-hot-toast';
 interface AdminOrdersViewProps {
   initialStatusFilter?: string;
   shippingSpeedScope?: 'standard' | 'same_day' | 'all';
+  viewOnly?: boolean;
+  showRevenue?: boolean;
 }
 
 const ORDER_STATUS_TABS: OrderStatus[] = [
@@ -53,7 +57,13 @@ const ORDER_STATUS_TABS: OrderStatus[] = [
 export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
   initialStatusFilter = 'Pending',
   shippingSpeedScope = 'standard',
+  viewOnly = false,
+  showRevenue,
 }) => {
+  const canSeeRevenue =
+    typeof showRevenue === 'boolean'
+      ? showRevenue
+      : canViewOrdersRevenue(mockAdminStore.getCurrentUser()?.role);
   const [activeTab, setActiveTab] = useState<OrderStatus>(() => {
     if (initialStatusFilter && initialStatusFilter !== 'All') {
       return initialStatusFilter as OrderStatus;
@@ -61,6 +71,17 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
     return 'Pending';
   });
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [datePreset, setDatePreset] = useState<'all' | 'today' | 'last7' | 'last30' | 'custom'>('all');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [isReportDownloading, setIsReportDownloading] = useState(false);
+  const [summaryTotals, setSummaryTotals] = useState({
+    totalOrders: 0,
+    totalRevenueInr: 0,
+    totalPendingOrders: 0,
+    totalCompletedOrders: 0,
+  });
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [orders, setOrders] = useState<AdminOrder[]>(() => {
     return [];
@@ -122,12 +143,37 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
     };
   };
 
-  const fetchLiveOrders = async () => {
-    setIsLoading(true);
+  const dateQuery = (() => {
+    if (datePreset === 'custom') {
+      if (!customFrom || !customTo) return null;
+      const from = new Date(`${customFrom}T00:00:00`);
+      const to = new Date(`${customTo}T23:59:59.999`);
+      if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from > to) return null;
+      return { from: from.toISOString(), to: to.toISOString() };
+    }
+    return { rangePreset: datePreset };
+  })();
+
+  const bucketForTab = (status: OrderStatus): string | undefined => {
+    const s = status.toLowerCase();
+    if (s === 'pending') return 'new';
+    if (s === 'confirmed') return 'bill_sent';
+    if (s === 'ready to ship') return 'ready_to_ship';
+    if (s === 'processing') return 'ready_to_pick';
+    if (s === 'shipped') return 'in_transit';
+    if (s === 'delivered') return 'completed';
+    if (s === 'cancelled') return 'others';
+    if (s === 'rto') return 'rto';
+    return undefined;
+  };
+
+  const fetchLiveOrders = async (opts?: { silent?: boolean }) => {
+    if (!dateQuery) return;
+    if (!opts?.silent) setIsLoading(true);
     try {
       const summaryPromise = adminOrdersApi.getSummary({
         shippingSpeedScope,
-        rangePreset: 'all',
+        ...dateQuery,
       });
 
       if (activeTab === 'RTO') {
@@ -148,6 +194,13 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
               Array.isArray(rtoList) ? rtoList.length : undefined
             )
           );
+          const totals = summarySettled.value?.totals || {};
+          setSummaryTotals({
+            totalOrders: Number(totals.totalOrders) || 0,
+            totalRevenueInr: Number(totals.totalRevenueInr) || 0,
+            totalPendingOrders: Number(totals.totalPendingOrders) || 0,
+            totalCompletedOrders: Number(totals.totalCompletedOrders) || 0,
+          });
         } else if (Array.isArray(rtoList)) {
           setStatusCounts((prev) => ({ ...prev, RTO: rtoList.length }));
         }
@@ -213,16 +266,24 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
       const [ordersSettled, summarySettled] = await Promise.allSettled([
         adminOrdersApi.getAll({
           status: activeTab.toLowerCase(),
-          search: searchQuery.trim() || undefined,
+          search: debouncedSearch.trim() || undefined,
           shippingSpeedScope,
           page: currentPage,
           limit: PAGE_SIZE,
+          ...dateQuery,
         }),
         summaryPromise,
       ]);
 
       if (summarySettled.status === 'fulfilled' && summarySettled.value) {
         setStatusCounts(mapSummaryToStatusCounts(summarySettled.value));
+        const totals = summarySettled.value?.totals || {};
+        setSummaryTotals({
+          totalOrders: Number(totals.totalOrders) || 0,
+          totalRevenueInr: Number(totals.totalRevenueInr) || 0,
+          totalPendingOrders: Number(totals.totalPendingOrders) || 0,
+          totalCompletedOrders: Number(totals.totalCompletedOrders) || 0,
+        });
       }
 
       if (ordersSettled.status !== 'fulfilled') {
@@ -321,17 +382,24 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
         }
       }
     } catch {
-      setOrders([]);
-      setTotalOrders(0);
-      setTotalPages(1);
+      if (!opts?.silent) {
+        setOrders([]);
+        setTotalOrders(0);
+        setTotalPages(1);
+      }
     } finally {
-      setIsLoading(false);
+      if (!opts?.silent) setIsLoading(false);
     }
   };
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery.trim()), 350);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
     setCurrentPage(1);
-  }, [shippingSpeedScope]);
+  }, [shippingSpeedScope, datePreset, customFrom, customTo, debouncedSearch]);
 
   useEffect(() => {
     setSelectedOrderIds([]);
@@ -339,24 +407,36 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
     setBulkInlineError(null);
     setBulkFeedback(null);
     fetchLiveOrders();
-  }, [activeTab, shippingSpeedScope, currentPage]);
+  }, [activeTab, shippingSpeedScope, currentPage, datePreset, customFrom, customTo, debouncedSearch]);
 
   const filteredOrders = useMemo(() => {
-    let list = isLiveLoaded ? orders : orders.filter((o) => o.status === activeTab);
+    return isLiveLoaded ? orders : orders.filter((o) => o.status === activeTab);
+  }, [orders, activeTab, isLiveLoaded]);
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      list = list.filter((o) => 
-        o.orderNumber.toLowerCase().includes(q) ||
-        o.customerName.toLowerCase().includes(q) ||
-        o.customerPhone.includes(q) ||
-        o.customerEmail.toLowerCase().includes(q) ||
-        (o.giftIntent && o.giftIntent.recipientName.toLowerCase().includes(q))
-      );
+  const downloadOrdersReport = async () => {
+    if (!dateQuery || isReportDownloading) return;
+    setIsReportDownloading(true);
+    try {
+      const { blob, filename, truncated } = await adminOrdersApi.downloadOrdersReport({
+        ...dateQuery,
+        bucket: debouncedSearch ? undefined : bucketForTab(activeTab),
+        search: debouncedSearch || undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(truncated ? 'Order report downloaded. Latest 5000 orders included.' : 'Order report downloaded');
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not download order report');
+    } finally {
+      setIsReportDownloading(false);
     }
-
-    return list;
-  }, [orders, activeTab, searchQuery, isLiveLoaded]);
+  };
 
   const orderScope = shippingSpeedScope === 'same_day' ? 'ecomm' : 'ecomm';
   const visibleIds = useMemo(() => filteredOrders.map((o) => o.orderNumber || o.id), [filteredOrders]);
@@ -683,6 +763,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
     return (
       <AdminOrderDetailView
         orderId={selectedOrderId}
+        viewOnly={viewOnly}
         onBack={() => {
           setSelectedOrderId(null);
           fetchLiveOrders();
@@ -692,43 +773,104 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
   }
 
   return (
-    <div className="space-y-5 sm:space-y-6 animate-fadeIn">
+    <div className="space-y-4 sm:space-y-6 animate-fadeIn min-w-0">
       {/* 1. Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-black text-navy tracking-tight">
-            {shippingSpeedScope === 'same_day' ? 'Same Day Orders' : 'Orders Gift Intent Management'}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5 capitalize">
-            Monitor orders, update fulfillment statuses in real time, and customize gift cards &amp; recipient packaging.
-          </p>
+      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+        <div className="flex flex-col gap-2 min-w-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <h1 className="text-xl sm:text-2xl font-black text-navy tracking-tight min-w-0 truncate">
+              {shippingSpeedScope === 'same_day' ? 'Same Day Orders' : 'Orders'}
+            </h1>
+            <select
+              value={datePreset}
+              onChange={(e) => setDatePreset(e.target.value as typeof datePreset)}
+              className="min-w-0 max-w-[58%] sm:max-w-none shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 py-1.5 text-xs font-bold text-navy"
+              aria-label="Order date filter"
+            >
+              <option value="all">All dates</option>
+              <option value="today">Today</option>
+              <option value="last7">Last 7 days</option>
+              <option value="last30">Last 30 days</option>
+              <option value="custom">Custom dates</option>
+            </select>
+          </div>
+
+          {datePreset === 'custom' ? (
+            <div className="flex flex-wrap items-center gap-2 w-full">
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-navy"
+                aria-label="From date"
+              />
+              <span className="text-xs text-slate-400">to</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-navy"
+                aria-label="To date"
+              />
+            </div>
+          ) : null}
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 lg:justify-end">
+          {!viewOnly && (
+          <button
+            type="button"
+            onClick={downloadOrdersReport}
+            disabled={isReportDownloading || !dateQuery}
+            className="flex items-center justify-center gap-1.5 text-xs font-bold text-navy bg-white hover:bg-slate-50 px-3 py-2 sm:py-1.5 rounded-lg border border-slate-200/80 shadow-2xs cursor-pointer transition-all disabled:opacity-50"
+            title="Download orders CSV for the current date filter"
+          >
+            <Download className="w-3.5 h-3.5 text-[#A44101] shrink-0" />
+            <span className="truncate">{isReportDownloading ? 'Preparing...' : 'Order report'}</span>
+          </button>
+          )}
+          {!viewOnly && (
           <button
             type="button"
             onClick={handleAutoSyncStatuses}
             disabled={isAutoSyncing}
-            className="flex items-center gap-1.5 text-xs font-bold text-navy bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 text-xs font-bold text-navy bg-white hover:bg-slate-50 px-3 py-2 sm:py-1.5 rounded-lg border border-slate-200/80 shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
             title="Sync Courier Tracking Statuses"
           >
-            <Truck className={`w-3.5 h-3.5 text-[#A44101] ${isAutoSyncing ? 'animate-pulse' : ''}`} />
-            <span>{isAutoSyncing ? 'Syncing Couriers...' : 'Sync Couriers'}</span>
+            <Truck className={`w-3.5 h-3.5 text-[#A44101] shrink-0 ${isAutoSyncing ? 'animate-pulse' : ''}`} />
+            <span>{isAutoSyncing ? 'Syncing...' : <><span className="sm:hidden">Couriers</span><span className="hidden sm:inline">Sync Couriers</span></>}</span>
           </button>
+          )}
           <button
             type="button"
-            onClick={fetchLiveOrders}
+            onClick={() => fetchLiveOrders()}
             disabled={isLoading}
-            className="flex items-center gap-1.5 text-xs font-bold text-navy bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+            className="flex items-center justify-center gap-1.5 text-xs font-bold text-navy bg-white hover:bg-slate-50 px-3 py-2 sm:py-1.5 rounded-lg border border-slate-200/80 shadow-2xs cursor-pointer transition-all active:scale-95 disabled:opacity-50"
             title="Refresh Live Orders from Backend"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#A44101] ${isLoading ? 'animate-spin' : ''}`} />
-            <span>{isLoading ? 'Syncing...' : 'Live Sync'}</span>
+            <RefreshCw className={`w-3.5 h-3.5 text-[#A44101] shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
+            <span className="truncate">{isLoading ? 'Syncing...' : 'Live Sync'}</span>
           </button>
-          <span className="text-xs font-bold text-slate-500 bg-white px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-2xs">
-            {totalOrders || filteredOrders.length} Orders Listed
+          <span className="flex items-center justify-center text-xs font-bold text-slate-500 bg-white px-3 py-2 sm:py-1.5 rounded-lg border border-slate-200/80 shadow-2xs">
+            {totalOrders || filteredOrders.length} <span className="hidden sm:inline">Orders </span>Listed
           </span>
         </div>
+      </div>
+
+      <div className={`grid grid-cols-2 gap-3 ${canSeeRevenue ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+        {[
+          { label: 'Total orders', value: String(summaryTotals.totalOrders) },
+          ...(canSeeRevenue
+            ? [{ label: 'Total revenue', value: `₹${summaryTotals.totalRevenueInr.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }]
+            : []),
+          { label: 'Pending orders', value: String(summaryTotals.totalPendingOrders) },
+          { label: 'Completed orders', value: String(summaryTotals.totalCompletedOrders) },
+        ].map((card) => (
+          <div key={card.label} className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs px-3 sm:px-4 py-3 min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400 leading-tight">{card.label}</p>
+            <p className="text-sm sm:text-lg font-black text-navy mt-1 break-words leading-tight">{card.value}</p>
+          </div>
+        ))}
       </div>
 
       {/* 2. Controls & Search Toolbar */}
@@ -741,8 +883,8 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by Order #, Customer Name, Phone, or Recipient..."
-              className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-navy focus:bg-white focus:outline-none focus:border-[#A44101] transition-all"
+              placeholder="Search order #, name, phone..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-navy focus:bg-white focus:outline-none focus:border-[#A44101] transition-all"
             />
             {searchQuery && (
               <button
@@ -755,7 +897,8 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!viewOnly && (
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto lg:shrink-0">
             <span className={`text-xs font-bold px-2.5 py-1.5 rounded-lg border ${
               selectedOrderIds.length > 0
                 ? 'bg-orange-50 text-[#A44101] border-orange-200'
@@ -773,7 +916,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
               </button>
             )}
             <Select value={bulkAction || undefined} onValueChange={setBulkAction}>
-              <SelectTrigger className="w-[240px] h-9 bg-slate-50 font-bold text-navy" aria-label="Bulk Order Actions">
+              <SelectTrigger className="w-full sm:w-[240px] h-10 sm:h-9 bg-slate-50 font-bold text-navy" aria-label="Bulk Order Actions">
                 <SelectValue placeholder="Bulk Actions..." />
               </SelectTrigger>
               <SelectContent>
@@ -810,15 +953,16 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
               type="button"
               onClick={handleApplyBulkAction}
               disabled={selectedOrderIds.length === 0 || !bulkAction || isBulkRunning}
-              className="px-4 py-2 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+              className="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
             >
               {isBulkRunning ? 'Applying...' : 'Apply'}
             </button>
           </div>
+          )}
         </div>
 
         {/* Bulk Selection Summary, Inline Errors, Feedback & Pickup Scheduler (Offerwale Baba workflow) */}
-        {(selectedOrderIds.length > 0 || bulkInlineError || bulkFeedback || bulkPickupPanelOpen) && (
+        {!viewOnly && (selectedOrderIds.length > 0 || bulkInlineError || bulkFeedback || bulkPickupPanelOpen) && (
           <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5 text-xs">
             {selectedOrderIds.length > 0 && (
               <p className="text-[11px] text-slate-600 leading-relaxed">
@@ -964,7 +1108,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
         )}
 
         {/* Status Filter Tabs (Scrollable on Mobile) */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 pb-1 -mx-1 px-1 border-t border-slate-100">
           {ORDER_STATUS_TABS.map((status) => {
             const count = statusCounts[status] ?? 0;
             const isActive = activeTab === status;
@@ -995,6 +1139,32 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
         </div>
       </div>
 
+      {totalOrders > 0 ? (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <p className="font-bold text-slate-600">
+            Page {currentPage} of {Math.max(1, totalPages)} · {totalOrders} orders
+          </p>
+          <div className="grid grid-cols-2 sm:flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={currentPage <= 1 || isLoading}
+              className="px-3 py-2 sm:py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-bold disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages || isLoading}
+              className="px-3 py-2 sm:py-1.5 rounded-lg bg-navy text-white font-bold disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {/* 3. Orders List Table */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
         {filteredOrders.length === 0 ? (
@@ -1006,10 +1176,127 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="md:hidden">
+            {!viewOnly && (
+              <label className="flex items-center gap-2 px-4 py-3 border-b border-slate-100 text-xs font-bold text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAll}
+                  className="rounded border-slate-300 text-[#A44101] focus:ring-[#A44101] cursor-pointer"
+                  aria-label="Select all orders on this page"
+                />
+                Select all on this page
+              </label>
+            )}
+            <div className="divide-y divide-slate-100">
+              {filteredOrders.map((order) => {
+                const rowKey = order.orderNumber || order.id;
+                const isSelected = selectedOrderIds.includes(rowKey);
+                const phone = order.customerPhone || order.rawOrder?.contactPhone || order.rawOrder?.shippingAddress?.phone || '—';
+                const courier =
+                  order.courier ||
+                  order.rawOrder?.courier ||
+                  order.rawOrder?.shipmentInfo?.courier ||
+                  order.rawOrder?.shippingSnapshot?.courierName ||
+                  null;
+                const awb =
+                  order.awbCode ||
+                  order.rawOrder?.awbCode ||
+                  order.rawOrder?.shipmentInfo?.awbCode ||
+                  order.rawOrder?.shipmentInfo?.trackingNumber ||
+                  null;
+                const courierLabel =
+                  order.status === 'Cancelled'
+                    ? 'Cancelled'
+                    : awb || courier || (order.status === 'Delivered' ? 'Delivered' : 'Unassigned');
+                return (
+                  <div
+                    key={`mobile-${order.id}`}
+                    onClick={() => setSelectedOrderId(rowKey)}
+                    className={`p-4 cursor-pointer ${isSelected ? 'bg-orange-50/40' : ''}`}
+                  >
+                    <div className="flex items-start gap-3">
+                      {!viewOnly && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectOne(rowKey)}
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-1 rounded border-slate-300 text-[#A44101] focus:ring-[#A44101] cursor-pointer"
+                          aria-label={`Select order ${order.orderNumber}`}
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-mono font-bold text-[#A44101] text-sm break-all">{order.orderNumber}</p>
+                            <p className="text-[10px] text-slate-400 mt-0.5">
+                              {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </p>
+                          </div>
+                          <p className="font-black text-navy text-sm shrink-0">₹{order.totalAmount}</p>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <p className="font-mono text-[11px] font-bold text-navy truncate">{phone}</p>
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider border shrink-0 ${
+                              order.status === 'Pending' ? 'bg-amber-50 text-amber-800 border-amber-300' :
+                              order.status === 'Confirmed' ? 'bg-blue-50 text-blue-800 border-blue-300' :
+                              order.status === 'Processing' ? 'bg-purple-50 text-purple-800 border-purple-300' :
+                              order.status === 'Shipped' ? 'bg-indigo-50 text-indigo-800 border-indigo-300' :
+                              order.status === 'Delivered' ? 'bg-emerald-50 text-emerald-800 border-emerald-300' :
+                              order.status === 'Cancelled' ? 'bg-rose-50 text-rose-800 border-rose-300' :
+                              order.status === 'Returned' ? 'bg-slate-100 text-slate-700 border-slate-300' :
+                              'bg-amber-100 text-amber-900 border-amber-400'
+                            }`}
+                          >
+                            {order.status}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                          <span className="min-w-0 truncate">
+                            <span className="font-bold text-slate-700">{order.paymentMethod}</span>
+                            <span className={`ml-1 font-bold ${
+                              order.paymentStatus === 'Paid' ? 'text-emerald-600' : order.paymentStatus === 'Advance Paid' ? 'text-sky-700' : order.paymentStatus === 'Failed' ? 'text-rose-600' : 'text-amber-600'
+                            }`}>
+                              {order.paymentStatus}
+                            </span>
+                          </span>
+                          <span className="text-slate-500 truncate max-w-[48%] text-right">{courierLabel}</span>
+                        </div>
+                      </div>
+                    </div>
+                    {!viewOnly &&
+                    shippingSpeedScope !== 'same_day' &&
+                    String(order.rawOrder?.fulfillmentMode || '').toLowerCase() !== 'same_day' ? (
+                      <div className="mt-3 pl-7" onClick={(e) => e.stopPropagation()}>
+                        <AdminOrderFulfillmentPanel
+                          order={order.rawOrder || order}
+                          orderId={getApiOrderId(order)}
+                          storefront="ecomm"
+                          variant="row"
+                          onChanged={() => fetchLiveOrders({ silent: true })}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/80 text-slate-500 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200/80">
                 <tr>
+                  {!viewOnly && (
                   <th className="py-3.5 pl-4 pr-2 w-10">
                     <input
                       type="checkbox"
@@ -1019,13 +1306,14 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
                       aria-label="Select all orders on this page"
                     />
                   </th>
+                  )}
                   <th className="py-3.5 px-4">Order #</th>
                   <th className="py-3.5 px-4">Number</th>
                   <th className="py-3.5 px-4">Total</th>
                   <th className="py-3.5 px-4">Payment</th>
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-4">Courier &amp; Ops</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
+                  {!viewOnly && <th className="py-3.5 px-4 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1039,7 +1327,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
                     className={`hover:bg-amber-50/30 cursor-pointer transition-colors group ${isSelected ? 'bg-orange-50/40' : ''}`}
                     title="Click to view order details"
                   >
-                    {/* Row Selector Checkbox */}
+                    {!viewOnly && (
                     <td
                       className="py-3.5 pl-4 pr-2 w-10"
                       onClick={(e) => e.stopPropagation()}
@@ -1052,6 +1340,7 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
                         aria-label={`Select order ${order.orderNumber}`}
                       />
                     </td>
+                    )}
 
                     {/* Order Number & Timestamp */}
                     <td className="py-3.5 px-4 font-mono font-bold text-navy">
@@ -1237,35 +1526,41 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
                       })()}
                     </td>
 
-                    {/* Details Action */}
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end">
-                        <span
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 group-hover:bg-[#A44101] group-hover:text-white text-slate-700 font-bold transition-all text-xs shadow-2xs"
-                        >
-                          <span>Details</span>
-                          <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-white" />
-                        </span>
+                    {!viewOnly && (
+                    <td className="py-3.5 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-2">
+                        {shippingSpeedScope !== 'same_day' &&
+                        String(order.rawOrder?.fulfillmentMode || '').toLowerCase() !== 'same_day' ? (
+                          <AdminOrderFulfillmentPanel
+                            order={order.rawOrder || order}
+                            orderId={getApiOrderId(order)}
+                            storefront="ecomm"
+                            variant="row"
+                            onChanged={() => fetchLiveOrders({ silent: true })}
+                          />
+                        ) : null}
                       </div>
                     </td>
+                    )}
                   </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         {/* Pagination Footer */}
-        {totalOrders > 0 && totalPages > 1 && (
+        {totalOrders > 0 && (
           <div className="px-4 sm:px-6 py-3.5 bg-slate-50/70 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <div className="text-slate-500">
+            <div className="text-slate-500 text-center sm:text-left">
               Showing <strong className="text-navy">{(currentPage - 1) * PAGE_SIZE + 1}</strong> to{' '}
               <strong className="text-navy">{Math.min(currentPage * PAGE_SIZE, totalOrders)}</strong> of{' '}
               <strong className="text-navy">{totalOrders}</strong> orders
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center justify-center gap-1.5 flex-wrap">
               <button
                 type="button"
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}

@@ -39,10 +39,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     'same-day-orders',
     'returns_refunds',
     'rto',
-    'settings',
-    'gift_customization',
-    'bulk_inquiries',
-    'dropshippers',
+    'dropshipper_orders',
   ],
   [ROLES.MARKETING_MANAGER]: ['analytics', 'marketing', 'gift_customization', 'bulk_inquiries'],
   [ROLES.INVENTORY_MANAGER]: ['products'],
@@ -93,9 +90,7 @@ export const PACKING_VIEWER_ORDER_TABS = Object.freeze([
 ]);
 
 export const PACKING_VIEWER_ORDER_ACTIONS = Object.freeze([
-  'downloadLabel',
   'openDetail',
-  'track',
 ]);
 
 /**
@@ -117,7 +112,8 @@ export function adminTabToPermissionKey(tab: string): string {
   if (tab === 'bulk-inquiries') return 'bulk_inquiries';
   if (tab === 'gift-customization') return 'gift_customization';
   if (tab === 'support-tickets') return 'support';
-  if (tab.startsWith('dropshipper-')) return 'dropshippers';
+  if (tab === 'dropshipper-orders') return 'dropshipper_orders';
+  if (tab === 'dropshippers' || tab.startsWith('dropshipper-')) return 'dropshippers';
   if (tab === 'staff') return 'staff';
   if (tab === 'settings' || tab.startsWith('settings-')) return 'settings';
   return tab;
@@ -130,11 +126,15 @@ export function canAccessAdminTab(
 ): boolean {
   const r = normalizeRole(role);
   if (r === ROLES.ADMIN) return true;
+  if (r === ROLES.PACKING_VIEWER) return adminTabToPermissionKey(tab) === 'orders';
 
   const permKey = adminTabToPermissionKey(tab);
   const allowedList = ROLE_PERMISSIONS[r] || ROLE_PERMISSIONS[ROLES.ORDER_MANAGER];
 
   if (allowedList.includes(permKey)) return true;
+
+  // Full dropshipper access also includes the dropship orders tab.
+  if (permKey === 'dropshipper_orders' && allowedList.includes('dropshippers')) return true;
 
   // Also honor explicit per-user permissions matrix from backend if granted
   if (permissionsMatrix && typeof permissionsMatrix === 'object') {
@@ -143,6 +143,8 @@ export function canAccessAdminTab(
         ? 'returns'
         : permKey === 'same-day-orders'
         ? 'orders'
+        : permKey === 'dropshipper_orders'
+        ? 'dropshippers'
         : permKey;
     if (permissionsMatrix[matrixKey]?.read === true) return true;
   }

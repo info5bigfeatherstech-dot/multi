@@ -18,6 +18,15 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { storefrontCheckoutApi } from '../../api';
+import {
+  formatPaymentHoldDeadline,
+  resolveCustomerCheckoutState,
+} from '../../utils/customerCheckoutPayment';
+import {
+  formatInr,
+  isProductReturnInfo,
+  resolveCustomerOrderPaymentDisplay,
+} from '../../utils/customerOrderPaymentDisplay';
 import { ReturnRequestModal } from './ReturnRequestModal';
 import { ReturnStatusCard } from './ReturnStatusCard';
 import { FloatingOrderChatWidget } from './FloatingOrderChatWidget';
@@ -46,6 +55,8 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isPaying, setIsPaying] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const effectiveOrderId = initialOrder?.orderId || initialOrder?.id || orderId;
 
@@ -55,6 +66,7 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
     if (showRefreshSpinner) setIsRefreshing(true);
 
     try {
+      setLoadError(null);
       const [orderRes, trackRes] = await Promise.allSettled([
         storefrontCheckoutApi.getOrderDetails(effectiveOrderId),
         storefrontCheckoutApi.trackOrder(effectiveOrderId),
@@ -66,6 +78,12 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
         if (data && typeof data === 'object') {
           fetchedOrder = data;
           setOrder((prev: any) => ({ ...(prev || {}), ...data }));
+        }
+      } else if (orderRes.status === 'rejected') {
+        const message = String(orderRes.reason?.message || '');
+        if (/not found|404/i.test(message)) {
+          setOrder(null);
+          setLoadError('This order is no longer available.');
         }
       }
 
@@ -116,8 +134,51 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
     }
   };
 
+  const checkoutState = resolveCustomerCheckoutState(order);
+  const holdDeadlineLabel = formatPaymentHoldDeadline(checkoutState.paymentHoldExpiresAt);
+
+  const handleCompletePayment = async () => {
+    if (!checkoutState.canRetryPayment || isPaying) return;
+    const payOrderId = String(order?.orderId || effectiveOrderId || '').trim();
+    if (!payOrderId) return;
+    setIsPaying(true);
+    try {
+      const init = await storefrontCheckoutApi.retryPendingPayment(payOrderId);
+      const razorpayOrder = init?.razorpayOrder;
+      if (!razorpayOrder?.id) {
+        throw new Error(init?.message || 'Could not start payment.');
+      }
+      const amount = Number(razorpayOrder.amount) > 0 ? Number(razorpayOrder.amount) / 100 : Number(order?.totalAmount || 0);
+      const addr = order?.addressSnapshot || order?.shippingAddress || {};
+      await storefrontCheckoutApi.processRazorpayPayment({
+        orderId: payOrderId,
+        razorpayOrder,
+        amount,
+        customerName: addr.fullName || addr.name || order?.customer?.name,
+        customerEmail: order?.customer?.email,
+        customerPhone: addr.phone || order?.contactPhone,
+        onSuccess: () => {
+          setActionNotice('Payment completed. Your order is now placed.');
+          fetchOrderDetails(true);
+        },
+        onFailure: (err: any) => {
+          setActionNotice(err?.message || 'Payment was not completed. You can retry while the payment window is open.');
+        },
+        onDismiss: () => {
+          setActionNotice('Payment is still pending. You can complete it from this page before the payment window ends.');
+        },
+      });
+    } catch (err: any) {
+      setActionNotice(err?.message || 'Could not start payment.');
+    } finally {
+      setIsPaying(false);
+    }
+  };
+
   // Safe fallback computations
-  const currentStatus = String(order?.orderStatus || order?.status || 'Confirmed');
+  const currentStatus = checkoutState.paymentPending
+    ? checkoutState.customerStatusLabel || 'Payment pending'
+    : String(order?.orderStatus || order?.status || 'Pending');
   const statusLower = currentStatus.toLowerCase();
 
   let trackingStep = 1;
@@ -144,7 +205,7 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
   const isDelivered = statusLower.includes('deliver');
   const returnInfo = order?.returnInfo;
   const hasReturn = Boolean(
-    (returnInfo && returnInfo.status && returnInfo.status !== 'closed') ||
+    isProductReturnInfo(returnInfo) ||
     statusLower.includes('return')
   );
   const canRaiseReturn = isDelivered && !hasReturn;
@@ -319,8 +380,10 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
   }
 
   // Payment
-  const paymentMethod = order?.paymentMethod || order?.paymentMode || order?.payment?.method || 'UPI / Online Payment';
-  const paymentStatus = order?.paymentStatus || order?.payment?.status || (statusLower.includes('pending') ? 'Pending' : 'Completed');
+  const paymentDisplay = resolveCustomerOrderPaymentDisplay(order);
+  const paymentStatus = checkoutState.paymentPending
+    ? 'Pending'
+    : paymentDisplay.statusLabel;
 
   // Milestone events
   const events = [
@@ -364,6 +427,24 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
     );
   }
 
+  if (!order || loadError) {
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 text-sm font-semibold text-[#A44101]"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to My Orders
+        </button>
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
+          <p className="text-sm font-semibold text-slate-700">{loadError || 'Order not found.'}</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-fadeIn pb-12 font-roboto">
       {/* 1. TOP BREADCRUMB & HEADER ACTIONS */}
@@ -403,16 +484,43 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
                   {currentStatus}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-2">
-                <span className="flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5 text-slate-400" />
-                  Placed on {order?.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : (order?.date || 'Today')}
-                </span>
-                <span>•</span>
-                <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
-                  Verified Authenticated Order
-                </span>
+              <p className="text-xs text-slate-600 mt-1.5 inline-flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-slate-500" />
+                {checkoutState.paymentPending ? 'Checkout started' : 'Placed on'} {order?.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : (order?.date || 'Today')}
               </p>
+              {checkoutState.paymentPending ? (
+                <p className="mt-2 text-xs font-bold text-amber-800">Payment not completed yet</p>
+              ) : paymentDisplay ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                    paymentDisplay.statusKey === 'partially_paid' || paymentDisplay.statusKey === 'cod' || paymentDisplay.statusKey === 'unpaid'
+                      ? 'bg-amber-50 text-amber-900 border-amber-200'
+                      : paymentDisplay.statusKey === 'refund_failed' || paymentDisplay.statusKey === 'failed'
+                        ? 'bg-rose-50 text-rose-800 border-rose-200'
+                        : paymentDisplay.statusKey === 'refunded' || paymentDisplay.statusKey === 'refund_pending' || paymentDisplay.statusKey === 'partially_refunded'
+                          ? 'bg-sky-50 text-sky-900 border-sky-200'
+                          : 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                  }`}>
+                    {paymentDisplay.statusLabel}
+                  </span>
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border border-slate-200 bg-slate-50 text-navy">
+                    {paymentDisplay.modeLabel}
+                  </span>
+                  {paymentDisplay.amountPaidInr > 0.01 ? (
+                    <span className="text-xs font-black text-navy">Paid ₹{formatInr(paymentDisplay.amountPaidInr)}</span>
+                  ) : null}
+                  {paymentDisplay.showDue ? (
+                    <span className="text-xs font-black text-amber-800">
+                      {paymentDisplay.statusKey === 'cod'
+                        ? `₹${formatInr(paymentDisplay.balanceDueInr)} due`
+                        : `${paymentDisplay.dueLabel} ₹${formatInr(paymentDisplay.balanceDueInr)}`}
+                    </span>
+                  ) : null}
+                  {paymentDisplay.refundStatus !== 'none' && paymentDisplay.refundAmountInr > 0.01 ? (
+                    <span className="text-xs font-black text-sky-900">Refund ₹{formatInr(paymentDisplay.refundAmountInr)}</span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -472,7 +580,33 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
         />
       )}
 
-      {/* 2. SHIPMENT TRACKING & COURIER HERO CARD */}
+      {checkoutState.paymentPending ? (
+        <div className="bg-amber-50/80 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-amber-200 shadow-xs space-y-4">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-wider text-amber-800">Payment pending</p>
+            <h2 className="text-base sm:text-lg font-black text-navy mt-1">
+              {checkoutState.canRetryPayment
+                ? 'Complete payment to place this order'
+                : 'Payment window has ended'}
+            </h2>
+            <p className="text-sm text-slate-600 mt-2">
+              {checkoutState.canRetryPayment
+                ? `This checkout is saved until payment is completed${holdDeadlineLabel ? ` (until ${holdDeadlineLabel})` : ''}. Courier tracking starts only after payment succeeds.`
+                : 'Payment was not completed before the payment window ended.'}
+            </p>
+          </div>
+          {checkoutState.canRetryPayment ? (
+            <button
+              type="button"
+              onClick={handleCompletePayment}
+              disabled={isPaying}
+              className="px-5 py-2.5 rounded-xl bg-[#A44101] hover:bg-[#8d3701] text-white text-sm font-bold disabled:opacity-60"
+            >
+              {isPaying ? 'Opening payment…' : 'Complete payment'}
+            </button>
+          ) : null}
+        </div>
+      ) : (
       <div className="bg-gradient-to-br from-white via-white to-orange-50/30 rounded-2xl sm:rounded-3xl p-5 sm:p-7 border border-slate-200 shadow-xs space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200/80">
           <div className="flex items-center gap-3.5">
@@ -534,6 +668,7 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
           </div>
         </div>
       </div>
+      )}
 
       {/* 3. TWO COLUMN MAIN BODY: ITEMS & SIDEBAR (ADDRESS + BILLING) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -547,7 +682,13 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
                   Ordered Products ({items.length} {items.length === 1 ? 'item' : 'items'})
                 </h3>
               </div>
-              <span className="text-[11px] text-slate-500 font-medium capitalize">All items packed together</span>
+              <span className="text-[11px] text-slate-500 font-medium capitalize">
+                {checkoutState.paymentPending
+                  ? 'Waiting for payment'
+                  : statusLower.includes('cancel')
+                    ? 'Order cancelled'
+                    : 'All items packed together'}
+              </span>
             </div>
 
             {/* Product Items Loop */}
@@ -664,13 +805,21 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
                 <CreditCard className="w-4 h-4 text-[#A44101]" />
                 <h3 className="text-xs sm:text-sm font-bold text-navy">Payment &amp; Billing</h3>
               </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 uppercase">
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                checkoutState.paymentPending || paymentDisplay.statusKey === 'partially_paid' || paymentDisplay.statusKey === 'cod'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : paymentDisplay.statusKey === 'refund_failed' || paymentDisplay.statusKey === 'failed'
+                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                    : paymentDisplay.statusKey === 'refunded' || paymentDisplay.statusKey === 'refund_pending' || paymentDisplay.statusKey === 'partially_refunded'
+                      ? 'bg-sky-50 text-sky-800 border-sky-200'
+                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              }`}>
                 {paymentStatus}
               </span>
             </div>
 
             {/* Price Calculations */}
-            <div className="space-y-2.5 text-xs text-slate-600">
+            <div className="space-y-2.5 text-xs text-slate-700">
               <div className="flex justify-between">
                 <span>Items Subtotal:</span>
                 <span className="font-bold text-navy">₹{subtotal.toFixed(2)}</span>
@@ -699,16 +848,59 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
                 <span className="text-sm font-black">Grand Total:</span>
                 <span className="text-lg font-black text-[#A44101]">₹{totalAmount.toFixed(2)}</span>
               </div>
+
+              {!checkoutState.paymentPending && (
+                <div className="mt-3 rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2">
+                  <div className="flex justify-between gap-3">
+                    <span>Amount paid:</span>
+                    <span className="font-bold text-navy">₹{formatInr(paymentDisplay.amountPaidInr)}</span>
+                  </div>
+                  {paymentDisplay.showDue && (
+                    <div className="flex justify-between gap-3 text-amber-800">
+                      <span className="font-semibold">{paymentDisplay.dueLabel}:</span>
+                      <span className="font-bold">₹{formatInr(paymentDisplay.balanceDueInr)}</span>
+                    </div>
+                  )}
+                  {paymentDisplay.refundStatus !== 'none' && paymentDisplay.refundAmountInr > 0 && (
+                    <>
+                      <div className="flex justify-between gap-3">
+                        <span>Refund amount:</span>
+                        <span className="font-bold text-navy">₹{formatInr(paymentDisplay.refundAmountInr)}</span>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span>Refund status:</span>
+                        <span className="font-bold text-navy">
+                          {paymentDisplay.refundStatus === 'processed'
+                            ? 'Processed'
+                            : paymentDisplay.refundStatus === 'pending' || paymentDisplay.refundStatus === 'pending_settlement'
+                              ? 'Pending'
+                              : paymentDisplay.refundStatus === 'failed'
+                                ? 'Failed'
+                                : paymentDisplay.refundStatus === 'unavailable'
+                                  ? 'Unavailable'
+                                  : paymentDisplay.refundLabel || '—'}
+                        </span>
+                      </div>
+                      {paymentDisplay.razorpayRefundId ? (
+                        <div className="flex justify-between gap-3">
+                          <span className="shrink-0">Razorpay refund ID:</span>
+                          <span className="font-mono font-bold text-navy text-right break-all">{paymentDisplay.razorpayRefundId}</span>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Mode & Invoice Number */}
             <div className="pt-3 border-t border-slate-100 space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Payment Mode:</span>
-                <span className="font-bold text-navy capitalize">{paymentMethod}</span>
+              <div className="flex justify-between gap-3">
+                <span className="text-slate-700 font-semibold shrink-0">Payment Mode:</span>
+                <span className="font-bold text-navy text-right">{paymentDisplay.modeLabel}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Invoice Number:</span>
+                <span className="text-slate-700 font-semibold">Invoice Number:</span>
                 <span className="font-mono text-slate-700">INV-{String(orderId).slice(-8).toUpperCase()}</span>
               </div>
             </div>

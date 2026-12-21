@@ -16,6 +16,8 @@ import {
   PieChart
 } from 'lucide-react';
 import { adminAnalyticsApi, adminOrdersApi } from '../../../api';
+import { mockAdminStore } from '../mockAdminStore';
+import { canViewOrdersRevenue } from '../roles';
 
 interface AnalyticsSummary {
   users: { total: number; wholesalers: number; regular: number };
@@ -51,6 +53,7 @@ interface PopularWishlistProduct {
 }
 
 export const AdminAnalyticsView: React.FC = () => {
+  const canSeeRevenue = canViewOrdersRevenue(mockAdminStore.getCurrentUser()?.role);
   const [range, setRange] = useState<'7d' | '30d' | '90d' | '1y'>('30d');
   const [activeTab, setActiveTab] = useState<'overview' | 'customers' | 'wishlists' | 'carts'>('overview');
   const [isLoading, setIsLoading] = useState(true);
@@ -145,7 +148,9 @@ export const AdminAnalyticsView: React.FC = () => {
             </h1>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Real-time multi-channel ecommerce metrics, customer lifetime values, and shopping behavior.
+            {canSeeRevenue
+              ? 'Real-time multi-channel ecommerce metrics, customer lifetime values, and shopping behavior.'
+              : 'Real-time multi-channel ecommerce metrics, customer activity, and shopping behavior.'}
           </p>
         </div>
 
@@ -181,8 +186,9 @@ export const AdminAnalyticsView: React.FC = () => {
       </div>
 
       {/* 2. Top Executive KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${canSeeRevenue ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
         {/* Gross Revenue */}
+        {canSeeRevenue ? (
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all group">
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Gross Revenue</span>
@@ -203,6 +209,7 @@ export const AdminAnalyticsView: React.FC = () => {
             Average Order Value: <span className="font-bold text-slate-700">₹{orderTotals.aov.toLocaleString('en-IN')}</span>
           </p>
         </div>
+        ) : null}
 
         {/* Total Orders */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-amber-300 transition-all group">
@@ -295,7 +302,7 @@ export const AdminAnalyticsView: React.FC = () => {
           }`}
         >
           <Users className="w-4 h-4" />
-          <span>Customer Lifetime Value ({usersList.length})</span>
+          <span>{canSeeRevenue ? `Customer Lifetime Value (${usersList.length})` : `Customers (${usersList.length})`}</span>
         </button>
 
         <button
@@ -331,6 +338,7 @@ export const AdminAnalyticsView: React.FC = () => {
         <div className="space-y-6 animate-fadeIn">
           {/* Revenue & Conversion Trajectory */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {canSeeRevenue ? (
             <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div>
@@ -589,9 +597,10 @@ export const AdminAnalyticsView: React.FC = () => {
                 </div>
               )}
             </div>
+            ) : null}
 
             {/* Conversion & Dropoff Breakdown */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4">
+            <div className={`${canSeeRevenue ? '' : 'lg:col-span-3'} bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4`}>
               <h3 className="text-base font-black text-navy">Checkout Funnel Health</h3>
               <p className="text-xs text-slate-500">Buyer journey from discovery to order fulfillment</p>
 
@@ -651,8 +660,12 @@ export const AdminAnalyticsView: React.FC = () => {
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden animate-fadeIn">
           <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="text-base font-black text-navy">High-Value Customer Directory</h3>
-              <p className="text-xs text-slate-500">Live buyer profiles, lifetime spends, and loyalty tier grants.</p>
+              <h3 className="text-base font-black text-navy">{canSeeRevenue ? 'High-Value Customer Directory' : 'Customer Directory'}</h3>
+              <p className="text-xs text-slate-500">
+                {canSeeRevenue
+                  ? 'Live buyer profiles, lifetime spends, and loyalty tier grants.'
+                  : 'Live buyer profiles, order counts, and loyalty tier grants.'}
+              </p>
             </div>
 
             <div className="relative w-full sm:w-72">
@@ -673,7 +686,7 @@ export const AdminAnalyticsView: React.FC = () => {
                 <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] font-black uppercase text-slate-500 tracking-wider">
                   <th className="py-3 px-4">Customer Name</th>
                   <th className="py-3 px-4">Auth Method</th>
-                  <th className="py-3 px-4">Lifetime Spend</th>
+                  {canSeeRevenue ? <th className="py-3 px-4">Lifetime Spend</th> : null}
                   <th className="py-3 px-4">Total Orders</th>
                   <th className="py-3 px-4">Loyalty Tier</th>
                   <th className="py-3 px-4">Cart / Wishlist</th>
@@ -683,7 +696,7 @@ export const AdminAnalyticsView: React.FC = () => {
               <tbody className="divide-y divide-slate-100 text-xs">
                 {filteredUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-400">
+                    <td colSpan={canSeeRevenue ? 7 : 6} className="py-8 text-center text-slate-400">
                       No matching customer accounts found.
                     </td>
                   </tr>
@@ -710,9 +723,11 @@ export const AdminAnalyticsView: React.FC = () => {
                             {user.registrationMethod === 'google' ? 'Google Auth' : 'Password'}
                           </span>
                         </td>
+                        {canSeeRevenue ? (
                         <td className="py-3.5 px-4 font-black text-navy">
                           ₹{spend.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </td>
+                        ) : null}
                         <td className="py-3.5 px-4 font-bold text-slate-700">
                           {orders} {orders === 1 ? 'order' : 'orders'}
                         </td>

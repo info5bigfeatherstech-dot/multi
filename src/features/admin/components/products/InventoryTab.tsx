@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Warehouse, 
   TrendingUp, 
@@ -33,6 +33,8 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({ onQuickAdjust }) => 
   const [activeSubTab, setActiveSubTab] = useState<'overview' | 'logs'>('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [stockStatusFilter, setStockStatusFilter] = useState<'All' | 'low' | 'out' | 'healthy'>('All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 25;
 
   // Active (non-archived) products for inventory management
   const activeProducts = useMemo(() => products.filter(p => p.status !== 'Archived'), [products]);
@@ -50,8 +52,8 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({ onQuickAdjust }) => 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       list = list.filter(p => 
-        p.title.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
+        String(p.title || '').toLowerCase().includes(q) ||
+        String(p.sku || '').toLowerCase().includes(q) ||
         (p.binLocation && p.binLocation.toLowerCase().includes(q))
       );
     }
@@ -66,6 +68,19 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({ onQuickAdjust }) => 
 
     return list;
   }, [activeProducts, searchQuery, stockStatusFilter]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, stockStatusFilter, activeSubTab]);
+
+  const totalItems = filteredProducts.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const validCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (validCurrentPage - 1) * PAGE_SIZE;
+  const paginatedProducts = useMemo(
+    () => filteredProducts.slice(startIndex, startIndex + PAGE_SIZE),
+    [filteredProducts, startIndex]
+  );
 
   // Filtered audit logs
   const filteredLogs = useMemo(() => {
@@ -232,7 +247,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({ onQuickAdjust }) => 
                     </td>
                   </tr>
                 ) : (
-                  filteredProducts.map((p) => {
+                  paginatedProducts.map((p) => {
                     const threshold = p.lowStockThreshold || 10;
                     const isOutOfStock = p.stock === 0;
                     const isLowStock = p.stock > 0 && p.stock <= threshold;
@@ -317,6 +332,34 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({ onQuickAdjust }) => 
               </tbody>
             </table>
           </div>
+          {totalItems > 0 && (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 bg-slate-50">
+              <div className="text-xs text-slate-500 font-medium">
+                Showing {startIndex + 1} to {Math.min(startIndex + PAGE_SIZE, totalItems)} of {totalItems} SKUs
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  disabled={validCurrentPage <= 1}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <span className="text-xs font-semibold text-slate-600">
+                  Page {validCurrentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                  disabled={validCurrentPage >= totalPages}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         /* Audit Logs Table */

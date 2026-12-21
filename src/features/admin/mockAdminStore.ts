@@ -863,6 +863,7 @@ class MockAdminStoreEngine {
       name: profile?.name || 'Admin Manager',
       email: (profile?.email || email).trim(),
       role: profile?.role || 'admin',
+      permissions: profile?.permissions,
       avatar: profile?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
     };
     try {
@@ -874,10 +875,24 @@ class MockAdminStoreEngine {
     return user;
   }
 
+  public updateSession(profile: Partial<AdminUser>): AdminUser | null {
+    const current = this.getCurrentUser();
+    if (!current) return null;
+    const next: AdminUser = { ...current, ...profile };
+    try {
+      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(next));
+    } catch (e) {
+      console.error(e);
+    }
+    this.notify();
+    return next;
+  }
+
   public logout(): void {
     try {
       localStorage.removeItem(STORAGE_KEYS.SESSION);
       localStorage.removeItem('admin_access_token');
+      localStorage.removeItem('admin_refresh_token');
     } catch (e) {
       console.error(e);
     }

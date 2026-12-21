@@ -229,7 +229,7 @@ export const authApi = {
   // 9. Logout
   logout: async () => {
     try {
-      await apiClient.post("/auth/logout");
+      await apiClient.post("/auth/logout", { portal: "ecomm" });
     } catch {
       // ignore network errors on logout
     } finally {

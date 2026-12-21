@@ -27,17 +27,32 @@ export const apiClient = axios.create({
 export const getAdminAccessToken = (): string | null =>
   typeof window !== "undefined" ? localStorage.getItem("admin_access_token") : null;
 
-export const getAdminRefreshToken = (): string | null =>
-  typeof window !== "undefined" ? localStorage.getItem("admin_refresh_token") : null;
-
-export const setAdminTokens = (accessToken: string, refreshToken?: string | null): void => {
+export const setAdminTokens = (accessToken: string): void => {
   if (typeof window === "undefined") return;
   if (accessToken) {
     localStorage.setItem("admin_access_token", accessToken);
   }
-  if (refreshToken) {
-    localStorage.setItem("admin_refresh_token", refreshToken);
+  // Refresh token stays in the httpOnly cookie. Never persist it in localStorage.
+  localStorage.removeItem("admin_refresh_token");
+};
+
+const decodeJwtPayload = (token: string): { exp?: number } | null => {
+  try {
+    const payloadPart = token.split(".")[1];
+    if (!payloadPart || typeof atob !== "function") return null;
+    const normalized = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), "=");
+    return JSON.parse(atob(padded));
+  } catch {
+    return null;
   }
+};
+
+export const isAdminAccessTokenExpired = (token?: string | null): boolean => {
+  if (!token) return true;
+  const payload = decodeJwtPayload(token);
+  if (!payload || typeof payload.exp !== "number") return false;
+  return payload.exp * 1000 <= Date.now() + 15_000;
 };
 
 export const clearAdminTokens = (): void => {
@@ -119,50 +134,27 @@ let userRefreshPromise: Promise<string | null> | null = null;
 let dropshipperRefreshPromise: Promise<string | null> | null = null;
 
 /**
- * Attempts to refresh the Admin Access Token using the stored Admin Refresh Token.
- * NEVER uses hardcoded credentials. If refresh token is missing or invalid, clears tokens and prompts login.
+ * Refresh the admin access token from the httpOnly admin refresh cookie.
+ * Does not read localStorage for a refresh token. Logout only when the cookie session is invalid.
  */
 export async function refreshAdminAccessToken(): Promise<string | null> {
-  const refreshToken = getAdminRefreshToken();
-  if (!refreshToken) {
-    clearAdminTokens();
-    return null;
-  }
-
   if (adminRefreshPromise) return adminRefreshPromise;
 
   adminRefreshPromise = (async () => {
     try {
-      let res;
-      try {
-        res = await axios.post(
-          `${BASE_API_URL}/auth/refresh-token`,
-          { refreshToken, portal: "admin-ecomm" },
-          {
-            headers: {
-              "Content-Type": "application/json",
-              "x-storefront": "ecomm",
-            },
-            timeout: 10000,
-          }
-        );
-      } catch (err: any) {
-        if (err.response?.status === 404) {
-          res = await axios.post(
-            `${BASE_API_URL}/auth/refresh`,
-            { refreshToken, portal: "admin-ecomm" },
-            {
-              headers: {
-                "Content-Type": "application/json",
-                "x-storefront": "ecomm",
-              },
-              timeout: 10000,
-            }
-          );
-        } else {
-          throw err;
+      const res = await axios.post(
+        `${BASE_API_URL}/auth/refresh`,
+        { portal: "admin-ecomm" },
+        {
+          headers: {
+            "Content-Type": "application/json",
+            "x-storefront": "ecomm",
+            "x-auth-portal": "admin-ecomm",
+          },
+          withCredentials: true,
+          timeout: 10000,
         }
-      }
+      );
 
       const freshAccess =
         res.data?.accessToken ||
@@ -170,23 +162,23 @@ export async function refreshAdminAccessToken(): Promise<string | null> {
         res.data?.data?.accessToken ||
         res.data?.data?.token;
 
-      const freshRefresh =
-        res.data?.refreshToken ||
-        res.data?.data?.refreshToken;
-
       if (freshAccess) {
-        setAdminTokens(freshAccess, freshRefresh);
+        setAdminTokens(freshAccess);
         window.dispatchEvent(new Event("abb_admin_auth_success"));
         return freshAccess;
       }
-    } catch (e) {
-      console.warn("Admin token refresh failed:", e);
-      clearAdminTokens();
-      window.dispatchEvent(new Event("abb_admin_forbidden"));
+      return null;
+    } catch (e: any) {
+      const status = e?.response?.status;
+      console.warn("Admin token refresh failed:", e?.response?.data || e?.message || e);
+      if (status === 401 || status === 403) {
+        clearAdminTokens();
+        window.dispatchEvent(new Event("abb_admin_forbidden"));
+      }
+      return null;
     } finally {
       adminRefreshPromise = null;
     }
-    return null;
   })();
 
   return adminRefreshPromise;
@@ -194,7 +186,7 @@ export async function refreshAdminAccessToken(): Promise<string | null> {
 
 export async function ensureAdminToken(): Promise<string | null> {
   const existing = getAdminAccessToken();
-  if (existing) return existing;
+  if (existing && !isAdminAccessTokenExpired(existing)) return existing;
   return refreshAdminAccessToken();
 }
 
@@ -392,11 +384,23 @@ apiClient.interceptors.request.use(
     if (isAdminRoute) {
       // Admin endpoints strictly use admin_access_token (never customer or dropshipper tokens)
       token = getAdminAccessToken();
-      if (!token && !url.includes("/auth/login") && !url.includes("/auth/refresh")) {
-        token = await refreshAdminAccessToken();
+      const skipAdminRefresh =
+        url.includes("/auth/login") ||
+        url.includes("/auth/refresh") ||
+        url.includes("/auth/logout");
+      if ((!token || isAdminAccessTokenExpired(token)) && !skipAdminRefresh) {
+        const refreshed = await refreshAdminAccessToken();
+        if (refreshed) {
+          token = refreshed;
+        } else if (token && isAdminAccessTokenExpired(token)) {
+          token = null;
+        }
       }
       if (config.headers && !config.headers["x-storefront"]) {
         config.headers["x-storefront"] = "admin-ecomm";
+      }
+      if (config.headers && !config.headers["x-auth-portal"]) {
+        config.headers["x-auth-portal"] = "admin-ecomm";
       }
     } else if (isDropshipperRoute) {
       // Dropshippers authenticate with their dedicated JWT (channel isolation)
@@ -467,7 +471,10 @@ apiClient.interceptors.response.use(
     }) | undefined;
 
     const url = originalConfig?.url || "";
-    const isLoginOrRefreshRoute = url.includes("/auth/login") || url.includes("/auth/refresh");
+    const isLoginOrRefreshRoute =
+      url.includes("/auth/login") ||
+      url.includes("/auth/refresh") ||
+      url.includes("/auth/logout");
     const isAdminRoute =
       Boolean((originalConfig as any)?.useAdminAuth) ||
       Boolean((originalConfig as any)?.headers?.["x-storefront"] === "admin-ecomm") ||
@@ -498,9 +505,12 @@ apiClient.interceptors.response.use(
           }
           return apiClient(originalConfig);
         }
+        // refreshAdminAccessToken already logs out on refresh 401/403.
+        // Network or 5xx refresh failures keep the current admin session.
+        return Promise.reject(error);
       }
 
-      if (!isLoginOrRefreshRoute) {
+      if (!isLoginOrRefreshRoute && originalConfig?._retryAdminAuth) {
         clearAdminTokens();
         window.dispatchEvent(new Event("abb_admin_forbidden"));
       }

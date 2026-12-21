@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   LayoutDashboard, 
   ShoppingBag, 
@@ -39,10 +39,12 @@ import {
   Zap,
   Gift,
   Layers,
-  Heart
+  Heart,
+  ChevronDown,
+  Mail
 } from 'lucide-react';
 import { AdminUser, mockAdminStore } from '../mockAdminStore';
-import { canAccessAdminTab, getRoleLabel, isInventoryManagerRole } from '../roles';
+import { canAccessAdminTab, getRoleLabel, isInventoryManagerRole, ROLES } from '../roles';
 import {
   adminOrdersApi,
   adminProductsApi,
@@ -270,20 +272,47 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 }) => {
   const can = (tab: string) => canAccessAdminTab(currentUser?.role, tab, currentUser?.permissions);
   const isInventoryOnly = isInventoryManagerRole(currentUser?.role);
+  const roleKey = String(currentUser?.role || '').toLowerCase().trim();
+  const isAdminUser = roleKey === ROLES.ADMIN || roleKey === 'super_admin' || roleKey === 'superadmin';
+  const loginEmail = String(currentUser?.email || '').trim();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isProductsExpanded, setIsProductsExpanded] = useState(true);
   const [isArchivedExpanded, setIsArchivedExpanded] = useState(true);
   const [isReviewsExpanded, setIsReviewsExpanded] = useState(true);
   const [isDropshipperExpanded, setIsDropshipperExpanded] = useState(true);
+  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
   const [isSettingsMode, setIsSettingsMode] = useState(
     currentTab.startsWith('settings')
   );
 
   useEffect(() => {
-    if (currentTab.startsWith('settings')) {
-      setIsSettingsMode(true);
-    }
+    setIsSettingsMode(currentTab.startsWith('settings'));
   }, [currentTab]);
+
+  useEffect(() => {
+    setIsProfileMenuOpen(false);
+  }, [currentTab, currentUser?.id, isAdminUser]);
+
+  useEffect(() => {
+    if (!isAdminUser || !isProfileMenuOpen) return;
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!profileMenuRef.current?.contains(event.target as Node)) {
+        setIsProfileMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsProfileMenuOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAdminUser, isProfileMenuOpen]);
 
   const [counts, setCounts] = useState({
     orders: mockAdminStore.getOrders().length,
@@ -447,22 +476,91 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             </button>
           )}
 
-          {/* User Profile Pill */}
-          <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
-            <img
-              src={currentUser.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'}
-              alt={currentUser.name}
-              className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200 shadow-2xs"
-            />
-            <div className="hidden xl:block text-left">
-              <span className="text-xs font-black text-navy block leading-tight">
-                {currentUser.name}
-              </span>
-              <span className="text-[10px] font-bold text-slate-400 block uppercase">
-                {currentUser.role}
-              </span>
+          {/* User Profile Pill: admin can open login email; other roles stay display-only */}
+          {isAdminUser ? (
+            <div className="relative" ref={profileMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsProfileMenuOpen((open) => !open)}
+                className="flex items-center gap-2.5 pl-2 pr-1 py-1 border-l border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                aria-haspopup="menu"
+                aria-expanded={isProfileMenuOpen}
+                aria-label="View admin login email"
+              >
+                <img
+                  src={currentUser.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'}
+                  alt={currentUser.name}
+                  className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200 shadow-2xs"
+                />
+                <div className="hidden xl:block text-left">
+                  <span className="text-xs font-black text-navy block leading-tight">
+                    {currentUser.name}
+                  </span>
+                  <span className="text-[10px] font-bold text-slate-400 block uppercase">
+                    {currentUser.role}
+                  </span>
+                </div>
+                <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isProfileMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {isProfileMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white shadow-lg z-50 p-3"
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Signed in as
+                  </p>
+                  <p className="mt-1 text-sm font-black text-navy truncate">
+                    {currentUser.name}
+                  </p>
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    {getRoleLabel(currentUser.role)}
+                  </p>
+                  <div className="mt-3 flex items-start gap-2 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2">
+                    <Mail className="w-3.5 h-3.5 text-[#A44101] mt-0.5 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Login email
+                      </p>
+                      <p className="text-xs font-semibold text-navy break-all">
+                        {loginEmail || 'Email not available'}
+                      </p>
+                    </div>
+                  </div>
+                  {can('settings-profile') && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onSelectTab('settings-profile');
+                        setIsProfileMenuOpen(false);
+                      }}
+                      className="mt-3 w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold text-[#A44101] hover:bg-orange-50 cursor-pointer"
+                    >
+                      Open profile
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-          </div>
+          ) : (
+            <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
+              <img
+                src={currentUser.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80'}
+                alt={currentUser.name}
+                className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200 shadow-2xs"
+              />
+              <div className="hidden xl:block text-left">
+                <span className="text-xs font-black text-navy block leading-tight">
+                  {currentUser.name}
+                </span>
+                <span className="text-[10px] font-bold text-slate-400 block uppercase">
+                  {currentUser.role}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
       </header>
 
@@ -921,7 +1019,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
                 
                 {/* CATEGORY: Dropshipper Channel */}
-                {can('dropshippers') && (
+                {(can('dropshippers') || can('dropshipper-orders')) && (
                 <div className="space-y-1">
                   <SidebarCollapsibleHeader
                     icon={ShieldCheck}
@@ -937,36 +1035,46 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
                   {isDropshipperExpanded && (
                     <div className="border-l-2 border-orange-200/70 ml-6 pl-3 space-y-1 my-1">
+                      {can('dropshipper-requests') && (
                       <SidebarSubItem
                         icon={FileText}
                         label="KYC Requests"
                         isActive={currentTab === 'dropshipper-requests'}
                         onClick={() => handleTabClick('dropshipper-requests')}
                       />
+                      )}
+                      {can('dropshipper-accounts') && (
                       <SidebarSubItem
                         icon={Users}
                         label="Partner Accounts"
                         isActive={currentTab === 'dropshipper-accounts'}
                         onClick={() => handleTabClick('dropshipper-accounts')}
                       />
+                      )}
+                      {can('dropshipper-orders') && (
                       <SidebarSubItem
                         icon={ShoppingBag}
                         label="Dropship Orders"
                         isActive={currentTab === 'dropshipper-orders'}
                         onClick={() => handleTabClick('dropshipper-orders')}
                       />
+                      )}
+                      {can('dropshipper-pricing') && (
                       <SidebarSubItem
                         icon={Tag}
                         label="Pricing & Visibility"
                         isActive={currentTab === 'dropshipper-pricing'}
                         onClick={() => handleTabClick('dropshipper-pricing')}
                       />
+                      )}
+                      {can('dropshipper-settings') && (
                       <SidebarSubItem
                         icon={SlidersHorizontal}
                         label="Dropship Settings"
                         isActive={currentTab === 'dropshipper-settings'}
                         onClick={() => handleTabClick('dropshipper-settings')}
                       />
+                      )}
                     </div>
                   )}
                 </div>

@@ -145,14 +145,12 @@ export const adminAuthApi = {
       });
       const data = res.data?.data || res.data;
       const accessToken = data?.accessToken || data?.token || res.data?.accessToken;
-      const refreshToken = data?.refreshToken || data?.refresh_token || res.data?.refreshToken;
       if (accessToken) {
-        setAdminTokens(accessToken, refreshToken);
+        setAdminTokens(accessToken);
       }
       return {
         ...data,
         accessToken,
-        refreshToken,
         token: accessToken,
       };
     } catch (err) {
@@ -162,8 +160,21 @@ export const adminAuthApi = {
   refreshToken: async () => {
     return refreshAdminAccessToken();
   },
-  logout: () => {
-    clearAdminTokens();
+  logout: async () => {
+    try {
+      await apiClient.post(
+        "/auth/logout",
+        { portal: "admin-ecomm" },
+        {
+          useAdminAuth: true,
+          headers: { "x-auth-portal": "admin-ecomm" },
+        } as any
+      );
+    } catch {
+      // Local session is still cleared even if the access token already expired.
+    } finally {
+      clearAdminTokens();
+    }
   },
   getStaffMembers: async (params?: any) => {
     try {
@@ -337,10 +348,13 @@ export const adminProductsApi = {
     stockStatus?: string;
   }) => {
     try {
-      const res = await apiClient.get("/admin/products/all", { params });
+      const res = await apiClient.get("/admin/products/all", { params, timeout: 60000 });
       return res.data?.data || res.data;
-    } catch (err) {
-      throw new Error(normalizeApiError(err));
+    } catch (err: any) {
+      const wrapped: any = new Error(normalizeApiError(err));
+      wrapped.status = err?.response?.status;
+      wrapped.retryAfter = Number(err?.response?.data?.retryAfter || err?.response?.headers?.['retry-after'] || 0);
+      throw wrapped;
     }
   },
   create: async (payload: FormData | Record<string, any>) => {
@@ -383,10 +397,13 @@ export const adminProductsApi = {
   },
   getArchived: async (params?: { page?: number; limit?: number; search?: string }) => {
     try {
-      const res = await apiClient.get("/admin/products/archived", { params });
+      const res = await apiClient.get("/admin/products/archived", { params, timeout: 60000 });
       return res.data?.data || res.data;
-    } catch (err) {
-      throw new Error(normalizeApiError(err));
+    } catch (err: any) {
+      const wrapped: any = new Error(normalizeApiError(err));
+      wrapped.status = err?.response?.status;
+      wrapped.retryAfter = Number(err?.response?.data?.retryAfter || err?.response?.headers?.['retry-after'] || 0);
+      throw wrapped;
     }
   },
   bulkUpdateStatus: async (
@@ -651,6 +668,8 @@ export const adminOrdersApi = {
     status?: string;
     bucket?: string;
     rangePreset?: string;
+    from?: string;
+    to?: string;
     search?: string;
     shippingSpeedScope?: 'standard' | 'same_day' | 'all' | string;
   }) => {
@@ -680,11 +699,65 @@ export const adminOrdersApi = {
   getSummary: async (params?: {
     shippingSpeedScope?: 'standard' | 'same_day' | 'all' | string;
     rangePreset?: string;
+    from?: string;
+    to?: string;
   }) => {
     try {
       const res = await apiClient.get("/admin/orders/summary", { params });
       return res.data?.data || res.data;
     } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  downloadOrdersReport: async (params?: {
+    rangePreset?: string;
+    from?: string;
+    to?: string;
+    bucket?: string;
+    search?: string;
+  }): Promise<{ blob: Blob; filename: string; truncated: boolean }> => {
+    try {
+      const res = await apiClient.get("/admin/orders/report", {
+        params,
+        responseType: "blob",
+        timeout: 120000,
+        useAdminAuth: true,
+      } as any);
+      const blob: Blob = res.data;
+      const ct = String(res.headers?.["content-type"] || "");
+      if (ct.includes("application/json")) {
+        const text = await blob.text();
+        let msg = "Order report download failed";
+        try {
+          const parsed = JSON.parse(text);
+          msg = parsed?.message || parsed?.error || msg;
+        } catch {
+          // keep fallback
+        }
+        throw new Error(msg);
+      }
+      if (!(blob instanceof Blob) || blob.size === 0) {
+        throw new Error("Order report was empty.");
+      }
+      const cd = String(res.headers?.["content-disposition"] || "");
+      const match = /filename="?([^";]+)"?/i.exec(cd);
+      return {
+        blob,
+        filename: match?.[1] || `orders-report-${Date.now()}.csv`,
+        truncated: String(res.headers?.["x-report-truncated"] || "") === "1",
+      };
+    } catch (err: any) {
+      if (err instanceof Error && err.message && !(err as any)?.response) throw err;
+      const data = err?.response?.data;
+      if (data instanceof Blob) {
+        try {
+          const text = await data.text();
+          const parsed = JSON.parse(text);
+          throw new Error(parsed?.message || normalizeApiError(err));
+        } catch (inner: any) {
+          if (inner?.message && !String(inner.message).includes("JSON")) throw inner;
+        }
+      }
       throw new Error(normalizeApiError(err));
     }
   },
@@ -1124,6 +1197,190 @@ export const adminOrdersApi = {
         ? 'shiprocket-manifests-bulk'
         : 'tax-invoices-bulk';
     return { blob, filename: `${prefix}-${Date.now()}.zip` };
+  },
+  schedulePickup: async (
+    orderId: string,
+    pickupDate: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    const cleanId = String(orderId || "").replace(/^#/, "").trim();
+    try {
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/schedule-pickup`,
+        { pickupDate },
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err: any) {
+      const data = err?.response?.data;
+      if (data && typeof data === "object") return { success: false, ...data };
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  syncShiprocket: async (
+    orderId: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    const cleanId = String(orderId || "").replace(/^#/, "").trim();
+    try {
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/sync-shiprocket`,
+        {},
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err: any) {
+      const data = err?.response?.data;
+      if (data && typeof data === "object") return { success: false, ...data };
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  generateManifest: async (
+    orderId: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    const cleanId = String(orderId || "").replace(/^#/, "").trim();
+    try {
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/manifest`,
+        {},
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err: any) {
+      const data = err?.response?.data;
+      if (data && typeof data === "object") return { success: false, ...data };
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  downloadManifestFile: async (
+    orderId: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ): Promise<{ blob: Blob; filename: string }> => {
+    const cleanId = String(orderId || "").replace(/^#/, "").trim();
+    try {
+      const res = await apiClient.get(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/manifest-file`,
+        {
+          ...adminOrderScopeConfig(storefront),
+          responseType: "blob",
+          timeout: 120000,
+        }
+      );
+      const blob: Blob = res.data;
+      const ct = String(res.headers?.["content-type"] || "");
+      if (ct.includes("application/json")) {
+        const text = await blob.text();
+        let msg = "Manifest download failed";
+        try {
+          const parsed = JSON.parse(text);
+          msg = parsed?.message || parsed?.error || msg;
+        } catch {
+          // keep fallback message
+        }
+        throw new Error(msg);
+      }
+      if (!(blob instanceof Blob) || blob.size === 0) {
+        throw new Error("Manifest file was empty.");
+      }
+      const cd = String(res.headers?.["content-disposition"] || "");
+      const match = /filename="?([^";]+)"?/i.exec(cd);
+      return { blob, filename: match?.[1] || `manifest-${cleanId}.pdf` };
+    } catch (err: any) {
+      if (err instanceof Error && err.message && !(err as any)?.response) throw err;
+      const data = err?.response?.data;
+      if (data instanceof Blob) {
+        try {
+          const text = await data.text();
+          const parsed = JSON.parse(text);
+          throw new Error(parsed?.message || normalizeApiError(err));
+        } catch (inner: any) {
+          if (inner?.message && !String(inner.message).includes("JSON")) throw inner;
+        }
+      }
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  retryPickup: async (
+    orderId: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    const cleanId = String(orderId || "").replace(/^#/, "").trim();
+    try {
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/retry-pickup`,
+        {},
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err: any) {
+      const data = err?.response?.data;
+      if (data && typeof data === "object") return { success: false, ...data };
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  cancelShipment: async (
+    orderId: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ) => {
+    const cleanId = String(orderId || "").replace(/^#/, "").trim();
+    try {
+      const res = await apiClient.post(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/fulfillment/cancel-shipment`,
+        {},
+        adminOrderScopeConfig(storefront)
+      );
+      return res.data?.data || res.data;
+    } catch (err: any) {
+      const data = err?.response?.data;
+      if (data && typeof data === "object") return { success: false, ...data };
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  downloadInvoiceHtml: async (
+    orderId: string,
+    storefront: LabelSettingsStorefront = "ecomm"
+  ): Promise<Blob> => {
+    const cleanId = String(orderId || "").replace(/^#/, "").trim();
+    try {
+      const res = await apiClient.get(
+        `/orders/admin/items/${encodeURIComponent(cleanId)}/invoice-html`,
+        {
+          ...adminOrderScopeConfig(storefront),
+          responseType: "blob",
+        }
+      );
+      const blob: Blob = res.data;
+      const ct = String(res.headers?.["content-type"] || "");
+      if (ct.includes("application/json")) {
+        const text = await blob.text();
+        let msg = "Invoice download failed";
+        try {
+          const parsed = JSON.parse(text);
+          msg = parsed?.message || parsed?.error || msg;
+        } catch {
+          // keep fallback message
+        }
+        throw new Error(msg);
+      }
+      if (!(blob instanceof Blob) || blob.size === 0) {
+        throw new Error("Invoice was empty.");
+      }
+      return blob;
+    } catch (err: any) {
+      if (err instanceof Error && err.message && !(err as any)?.response) throw err;
+      const data = err?.response?.data;
+      if (data instanceof Blob) {
+        try {
+          const text = await data.text();
+          const parsed = JSON.parse(text);
+          throw new Error(parsed?.message || normalizeApiError(err));
+        } catch (inner: any) {
+          if (inner?.message && !String(inner.message).includes("JSON")) throw inner;
+        }
+      }
+      throw new Error(normalizeApiError(err));
+    }
   },
 };
 
