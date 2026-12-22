@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Heart,
   Clock,
@@ -10,8 +11,16 @@ import {
   ChevronLeft,
   ChevronRight,
   ListChecks,
+  X,
+  ShoppingBag,
+  Loader2,
 } from 'lucide-react';
 import { adminAnalyticsApi } from '../../../api';
+import {
+  CustomerOutreachActions,
+  CustomerOutreachRowActions,
+  type OutreachMap,
+} from './CustomerOutreachActions';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,9 +50,21 @@ interface WishlistRow {
   products?: Array<{
     productName?: string;
     title?: string;
+    imageUrl?: string | null;
+    price?: number;
   }>;
+  items?: Array<{
+    productName?: string;
+    title?: string;
+    imageUrl?: string | null;
+    unitPrice?: number;
+    addedAt?: string | null;
+    sku?: string | null;
+  }>;
+  totalValue?: number;
   createdAt?: string;
   daysSinceOldestItem?: number;
+  outreach?: OutreachMap | null;
 }
 
 interface PopularProductRow {
@@ -68,6 +89,9 @@ export const AdminWishlistsView: React.FC = () => {
 
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [isBulkSending, setIsBulkSending] = useState(false);
+  const [detailWishlist, setDetailWishlist] = useState<WishlistRow | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   const fetchWishlists = useCallback(async () => {
     setIsLoading(true);
@@ -156,6 +180,35 @@ export const AdminWishlistsView: React.FC = () => {
     } finally {
       setIsBulkSending(false);
     }
+  };
+
+  const openWishlistDetail = async (wishlist: WishlistRow) => {
+    setDetailWishlist(wishlist);
+    setDetailError(null);
+    setDetailLoading(true);
+    try {
+      const fresh = await adminAnalyticsApi.getWishlistById(wishlist._id);
+      if (fresh) {
+        setDetailWishlist({
+          ...wishlist,
+          ...fresh,
+          user: fresh.user || wishlist.user,
+          items: Array.isArray(fresh.items) ? fresh.items : wishlist.items,
+          products: Array.isArray(fresh.products) ? fresh.products : wishlist.products,
+          outreach: fresh.outreach || wishlist.outreach || null,
+        });
+      }
+    } catch (err: any) {
+      setDetailError(err?.message || 'Could not load wishlist details');
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const closeWishlistDetail = () => {
+    setDetailWishlist(null);
+    setDetailError(null);
+    setDetailLoading(false);
   };
 
   const formatCurrency = (amount: number) =>
@@ -376,12 +429,13 @@ export const AdminWishlistsView: React.FC = () => {
                   <th className="py-3.5 px-4">Products</th>
                   <th className="py-3.5 px-4">Created</th>
                   {activeSubTab === 'stale' && <th className="py-3.5 px-4">Days Stale</th>}
+                  <th className="py-3.5 px-4 text-right sticky right-0 bg-slate-50">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {wishlists.length === 0 ? (
                   <tr>
-                    <td colSpan={activeSubTab === 'stale' ? 6 : 5} className="py-12 text-center text-slate-400">
+                    <td colSpan={activeSubTab === 'stale' ? 7 : 6} className="py-12 text-center text-slate-400">
                       {isLoading ? 'Loading wishlists...' : 'No wishlists found for this filter.'}
                     </td>
                   </tr>
@@ -393,9 +447,10 @@ export const AdminWishlistsView: React.FC = () => {
                     return (
                       <tr
                         key={wishlist._id}
-                        className={`hover:bg-slate-50/70 transition-colors ${isSelected ? 'bg-orange-50/40' : ''}`}
+                        onClick={() => openWishlistDetail(wishlist)}
+                        className={`hover:bg-slate-50/70 cursor-pointer transition-colors ${isSelected ? 'bg-orange-50/40' : ''}`}
                       >
-                        <td className="py-3.5 pl-4 pr-2">
+                        <td className="py-3.5 pl-4 pr-2" onClick={(e) => e.stopPropagation()}>
                           {uid ? (
                             <input
                               type="checkbox"
@@ -438,6 +493,12 @@ export const AdminWishlistsView: React.FC = () => {
                             </span>
                           </td>
                         )}
+                        <td
+                          className={`py-3 px-4 sticky right-0 ${isSelected ? 'bg-orange-50' : 'bg-white'}`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <CustomerOutreachRowActions userId={uid} context="wishlist" />
+                        </td>
                       </tr>
                     );
                   })
@@ -477,6 +538,102 @@ export const AdminWishlistsView: React.FC = () => {
             </div>
           )}
         </div>
+      )}
+
+      {detailWishlist && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[99999] bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
+          onClick={closeWishlistDetail}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${detailWishlist.user?.name || 'Customer'} wishlist`}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="min-w-0">
+                <h3 className="text-base font-black text-navy truncate">
+                  {detailWishlist.user?.name || 'Guest User'}&apos;s Wishlist
+                </h3>
+                <p className="text-xs text-slate-500 truncate">
+                  {detailWishlist.user?.email || detailWishlist.user?.phone || '—'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeWishlistDetail}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                aria-label="Close wishlist details"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="px-5 py-4 space-y-4 overflow-y-auto">
+              {detailLoading ? (
+                <div className="py-8 flex items-center justify-center gap-2 text-xs font-semibold text-slate-500">
+                  <Loader2 className="w-4 h-4 animate-spin text-rose-600" />
+                  Loading wishlist items...
+                </div>
+              ) : null}
+              {detailError ? (
+                <p className="text-xs font-semibold text-rose-600">{detailError}</p>
+              ) : null}
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                {((detailWishlist.items && detailWishlist.items.length
+                  ? detailWishlist.items
+                  : detailWishlist.products) || []).length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-400">No item details available.</p>
+                ) : (
+                  ((detailWishlist.items && detailWishlist.items.length
+                    ? detailWishlist.items
+                    : detailWishlist.products) || []).map((item, idx) => {
+                    const name = item.productName || item.title || 'Product';
+                    const amount = ('unitPrice' in item ? item.unitPrice : undefined) ?? ('price' in item ? item.price : 0) ?? 0;
+                    return (
+                      <div key={idx} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {item.imageUrl ? (
+                            <img
+                              src={item.imageUrl}
+                              alt={name}
+                              className="w-12 h-12 rounded-lg object-cover border border-slate-200 bg-slate-50 shrink-0"
+                            />
+                          ) : (
+                            <span className="w-12 h-12 rounded-lg bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
+                              <ShoppingBag className="w-4 h-4 text-rose-600" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-bold text-navy truncate">{name}</p>
+                            <p className="text-[11px] text-slate-500">Saved item</p>
+                          </div>
+                        </div>
+                        <span className="font-bold text-navy shrink-0">{formatCurrency(Number(amount) || 0)}</span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-sm">
+                <span className="font-bold text-slate-500">Wishlist Value</span>
+                <span className="font-black text-navy">{formatCurrency(detailWishlist.totalValue || 0)}</span>
+              </div>
+              {!detailLoading ? (
+                <CustomerOutreachActions
+                  userId={detailWishlist.user?._id}
+                  context="wishlist"
+                  outreach={detailWishlist.outreach}
+                  onOutreachChange={(outreach) =>
+                    setDetailWishlist((prev) => (prev ? { ...prev, outreach } : prev))
+                  }
+                />
+              ) : null}
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -19,6 +19,7 @@ import {
   ListChecks
 } from 'lucide-react';
 import { adminAnalyticsApi } from '../../../api';
+import { CustomerLeadDetailPanel } from './CustomerLeadDetailPanel';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,8 +45,57 @@ export interface AdminLeadItem {
   createdAt: string;
   status: 'New' | 'Contacted';
   cartItemsCount?: number;
+  cartValue?: number;
   wishlistCount?: number;
+  lastActive?: string | null;
   registrationMethod?: string;
+}
+
+const formatIstDateTime = (value?: string | null) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
+async function fetchAllCustomerLeads(): Promise<any[]> {
+  const PAGE_LIMIT = 100;
+  const MAX_PAGES = 200;
+  const users: any[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages && page <= MAX_PAGES) {
+    const res = await adminAnalyticsApi.getCustomersPage({ page, limit: PAGE_LIMIT });
+    const pageUsers = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+    users.push(...pageUsers);
+    const reportedPages = Number(res?.pagination?.totalPages);
+    if (Number.isFinite(reportedPages) && reportedPages > 0) {
+      totalPages = reportedPages;
+    } else if (pageUsers.length < PAGE_LIMIT) {
+      break;
+    } else {
+      totalPages = page + 1;
+    }
+    if (pageUsers.length < PAGE_LIMIT) break;
+    page += 1;
+  }
+
+  const seen = new Set<string>();
+  return users.filter((user) => {
+    const id = String(user?._id || user?.id || '');
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 export const AdminCustomerLeadsView: React.FC = () => {
@@ -58,31 +108,39 @@ export const AdminCustomerLeadsView: React.FC = () => {
   const [isBulkSending, setIsBulkSending] = useState(false);
   const PAGE_SIZE = 20;
   const [currentPage, setCurrentPage] = useState(1);
+  const [selectedLead, setSelectedLead] = useState<AdminLeadItem | null>(null);
+  const [loadError, setLoadError] = useState('');
+
+  const openLeadDetails = (lead: AdminLeadItem) => {
+    setSelectedLead(lead);
+  };
 
   const fetchLeads = async () => {
     setIsLoading(true);
+    setLoadError('');
     try {
-      const res = await adminAnalyticsApi.getCustomers({ limit: 500 });
-      const rawUsers = Array.isArray(res) ? res : (res?.data || []);
-      if (Array.isArray(rawUsers) && rawUsers.length > 0) {
-        const mapped: AdminLeadItem[] = rawUsers.map((u: any) => ({
-          id: u._id || u.id || String(Math.random()),
-          name: u.name || (u.phone ? `Shopper ${u.phone}` : 'Registered Shopper'),
-          phone: u.phone || '',
-          email: u.email || '',
-          interestCategory: (u.cartItemsCount || 0) > 0 
-            ? 'Active Cart Shopper' 
-            : ((u.wishlistCount || 0) > 0 ? 'Wishlist Shopper' : 'Store Member'),
-          source: u.registrationMethod === 'google' ? 'Google Auth' : 'Store Registration',
-          createdAt: u.createdAt || new Date().toISOString(),
-          status: u.lastActive ? 'Contacted' : 'New',
-          cartItemsCount: u.cartItemsCount || 0,
-          wishlistCount: u.wishlistCount || 0,
-          registrationMethod: u.registrationMethod || 'local',
-        }));
-        setLeads(mapped);
-      }
+      const rawUsers = await fetchAllCustomerLeads();
+      const mapped: AdminLeadItem[] = rawUsers.map((u: any) => ({
+        id: String(u._id || u.id || ''),
+        name: u.name || (u.phone ? `Shopper ${u.phone}` : 'Registered Shopper'),
+        phone: u.phone || '',
+        email: u.email || '',
+        interestCategory: (u.cartItemsCount || 0) > 0 
+          ? 'Active Cart Shopper' 
+          : ((u.wishlistCount || 0) > 0 ? 'Wishlist Shopper' : 'Store Member'),
+        source: u.registrationMethod === 'google' ? 'Google Auth' : 'Store Registration',
+        createdAt: u.createdAt || '',
+        status: 'New' as const,
+        cartItemsCount: u.cartItemsCount || 0,
+        cartValue: Number(u.cartValue || 0),
+        wishlistCount: u.wishlistCount || 0,
+        lastActive: u.lastSeenAt || u.lastActive || null,
+        registrationMethod: u.registrationMethod || 'local',
+      })).filter((lead) => Boolean(lead.id));
+      setLeads(mapped);
     } catch (err: any) {
+      const message = err?.message || 'Could not load customer leads from API';
+      setLoadError(message);
       toast.error('Could not load customer leads from API');
     } finally {
       setIsLoading(false);
@@ -334,15 +392,22 @@ export const AdminCustomerLeadsView: React.FC = () => {
                 <th className="py-3 px-4">Contact Info</th>
                 <th className="py-3 px-4">Shopper Intent</th>
                 <th className="py-3 px-4">Source Channel</th>
-                <th className="py-3 px-4">Registered Date</th>
+                <th className="py-3 px-4">Registered</th>
+                <th className="py-3 px-4">Last Active</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Quick Outreach</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {paginatedLeads.length === 0 ? (
+              {loadError && leads.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={9} className="py-12 text-center text-rose-600">
+                    {loadError}
+                  </td>
+                </tr>
+              ) : paginatedLeads.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
                     No customer leads match the selected filter.
                   </td>
                 </tr>
@@ -355,8 +420,12 @@ export const AdminCustomerLeadsView: React.FC = () => {
                   const isSelected = selectedLeadIds.includes(lead.id);
 
                   return (
-                    <tr key={lead.id} className={`hover:bg-slate-50/70 transition-colors ${isSelected ? 'bg-orange-50/40' : ''}`}>
-                      <td className="py-3.5 pl-4 pr-2">
+                    <tr
+                      key={lead.id}
+                      className={`hover:bg-slate-50/70 transition-colors cursor-pointer ${isSelected ? 'bg-orange-50/40' : ''}`}
+                      onClick={() => openLeadDetails(lead)}
+                    >
+                      <td className="py-3.5 pl-4 pr-2" onClick={(event) => event.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -367,14 +436,25 @@ export const AdminCustomerLeadsView: React.FC = () => {
                       </td>
                       {/* Name */}
                       <td className="py-3.5 px-4 font-bold text-navy">
-                        <div>
-                          <p className="text-xs font-bold text-slate-900">{lead.name}</p>
-                          <span className={`inline-block mt-0.5 text-[10px] px-2 py-0.2 rounded-full font-bold ${
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openLeadDetails(lead);
+                          }}
+                          className="text-left cursor-pointer group w-full"
+                          title="View account, cart, wishlist, and activity"
+                        >
+                          <p className="text-xs font-bold text-[#A44101] underline decoration-[#A44101]/40 underline-offset-2 group-hover:decoration-[#A44101]">{lead.name}</p>
+                          <span className="block mt-0.5 text-[10px] font-semibold text-slate-400 group-hover:text-[#A44101]">
+                            Click name to view details
+                          </span>
+                          <span className={`inline-block mt-1 text-[10px] px-2 py-0.2 rounded-full font-bold ${
                             lead.source === 'Google Auth' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-600'
                           }`}>
                             {lead.source}
                           </span>
-                        </div>
+                        </button>
                       </td>
 
                       {/* Contact */}
@@ -386,7 +466,10 @@ export const AdminCustomerLeadsView: React.FC = () => {
                               <span>{lead.phone}</span>
                               <button
                                 type="button"
-                                onClick={() => handleCopy(lead.phone, 'Phone')}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  handleCopy(lead.phone, 'Phone');
+                                }}
                                 className="p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                                 title="Copy phone"
                               >
@@ -429,11 +512,15 @@ export const AdminCustomerLeadsView: React.FC = () => {
 
                       {/* Date */}
                       <td className="py-3.5 px-4 text-slate-500 text-[11px]">
-                        {lead.createdAt ? new Date(lead.createdAt).toLocaleDateString() : 'Recent'}
+                        {formatIstDateTime(lead.createdAt)}
+                      </td>
+
+                      <td className="py-3.5 px-4 text-slate-500 text-[11px]">
+                        {lead.lastActive ? formatIstDateTime(lead.lastActive) : 'Not recorded yet'}
                       </td>
 
                       {/* Status */}
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4" onClick={(event) => event.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => handleToggleStatus(lead.id)}
@@ -450,7 +537,7 @@ export const AdminCustomerLeadsView: React.FC = () => {
                       </td>
 
                       {/* Quick Outreach */}
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right" onClick={(event) => event.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1.5">
                           {whatsappUrl ? (
                             <a
@@ -547,6 +634,13 @@ export const AdminCustomerLeadsView: React.FC = () => {
           </div>
         )}
       </div>
+
+      {selectedLead && (
+        <CustomerLeadDetailPanel
+          lead={selectedLead}
+          onClose={() => setSelectedLead(null)}
+        />
+      )}
     </div>
   );
 };

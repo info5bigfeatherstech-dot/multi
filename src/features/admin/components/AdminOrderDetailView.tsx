@@ -35,6 +35,36 @@ interface AdminOrderDetailViewProps {
   viewOnly?: boolean;
 }
 
+const OrderItemThumb: React.FC<{
+  src?: string | null;
+  alt: string;
+  className: string;
+  imgClassName?: string;
+}> = ({ src, alt, className, imgClassName }) => {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  const showImage = Boolean(src) && !failed;
+
+  return (
+    <div className={className}>
+      {showImage ? (
+        <img
+          src={String(src)}
+          alt={alt}
+          className={imgClassName || 'w-full h-full object-cover'}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Package className="w-5 h-5 text-slate-400" />
+      )}
+    </div>
+  );
+};
+
 export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({
   orderId,
   onBack,
@@ -1097,19 +1127,12 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({
             return (
               <div key={itemLineKey(item) || idx} className={`flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 py-4 first:pt-0 last:pb-0 ${isPendingRemoved ? 'opacity-70' : ''}`}>
                 <div className="flex items-start gap-3 min-w-0 w-full">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center shrink-0 overflow-hidden relative">
-                    {item.thumbnailUrl ? (
-                      <img
-                        src={item.thumbnailUrl}
-                        alt={item.name}
-                        className={`w-full h-full object-cover ${isPendingRemoved ? 'grayscale' : ''}`}
-                        onError={(e) => {
-                          (e.currentTarget as HTMLElement).style.display = 'none';
-                        }}
-                      />
-                    ) : null}
-                    <Package className="w-5 h-5 text-slate-400 absolute pointer-events-none -z-0" />
-                  </div>
+                  <OrderItemThumb
+                    src={item.thumbnailUrl}
+                    alt={item.name}
+                    className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center shrink-0 overflow-hidden"
+                    imgClassName={`w-full h-full object-cover ${isPendingRemoved ? 'grayscale' : ''}`}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <h4 className={`font-medium text-sm break-words ${isPendingRemoved ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
@@ -1200,19 +1223,11 @@ export const AdminOrderDetailView: React.FC<AdminOrderDetailViewProps> = ({
                 return (
                   <div key={`${String(row.productId?._id || row.productId || row.sku || row.productName)}-${idx}`} className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 py-3 first:pt-0 last:pb-0">
                     <div className="flex items-start gap-3 min-w-0 w-full">
-                      <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center shrink-0 overflow-hidden relative grayscale">
-                        {row.thumbnailUrl ? (
-                          <img
-                            src={row.thumbnailUrl}
-                            alt={row.productName || 'Removed product'}
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLElement).style.display = 'none';
-                            }}
-                          />
-                        ) : null}
-                        <Package className="w-5 h-5 text-slate-400 absolute pointer-events-none -z-0" />
-                      </div>
+                      <OrderItemThumb
+                        src={row.thumbnailUrl}
+                        alt={row.productName || 'Removed product'}
+                        className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border border-slate-200 bg-slate-100 flex items-center justify-center shrink-0 overflow-hidden grayscale"
+                      />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                           <h4 className="font-medium text-sm text-slate-400 line-through break-words">

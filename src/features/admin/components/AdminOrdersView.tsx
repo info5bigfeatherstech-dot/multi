@@ -1128,11 +1128,13 @@ export const AdminOrdersView: React.FC<AdminOrdersViewProps> = ({
                 }`}
               >
                 <span>{status}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
-                  isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
-                }`}>
-                  {count}
-                </span>
+                {status !== 'Cancelled' && (
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                  }`}>
+                    {count}
+                  </span>
+                )}
               </button>
             );
           })}

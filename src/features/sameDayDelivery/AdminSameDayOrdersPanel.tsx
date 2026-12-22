@@ -309,13 +309,15 @@ export const AdminSameDayOrdersPanel: React.FC = () => {
               }`}
             >
               {f.label}
-              <span
-                className={`px-1.5 py-0.5 rounded-md text-[10px] ${
-                  tab === f.id ? 'bg-[#A44101] text-white' : 'bg-slate-100 text-slate-500'
-                }`}
-              >
-                {counts[f.id] ?? 0}
-              </span>
+              {f.id !== 'cancelled' && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] ${
+                    tab === f.id ? 'bg-[#A44101] text-white' : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {counts[f.id] ?? 0}
+                </span>
+              )}
             </button>
           ))}
         </div>

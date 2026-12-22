@@ -207,6 +207,22 @@ export const adminAnalyticsApi = {
       throw new Error(normalizeApiError(err));
     }
   },
+  getCustomersPage: async (params?: { page?: number; limit?: number; search?: string }) => {
+    try {
+      const res = await apiClient.get("/admin/analytics/users", { params });
+      return res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  getCustomerById: async (userId: string) => {
+    try {
+      const res = await apiClient.get(`/admin/analytics/users/${encodeURIComponent(userId)}`);
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
   getAllCarts: async (params?: { page?: number; limit?: number; sortBy?: string; order?: string }) => {
     try {
       const res = await apiClient.get("/admin/analytics/carts", {
@@ -331,6 +347,32 @@ export const adminAnalyticsApi = {
       return res.data?.data || res.data;
     } catch (err) {
       throw new Error(normalizeApiError(err));
+    }
+  },
+  getWishlistById: async (wishlistId: string) => {
+    try {
+      const res = await apiClient.get(`/admin/analytics/wishlists/${encodeURIComponent(wishlistId)}`);
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  sendCustomerOutreach: async (
+    userId: string,
+    payload: { context: 'cart' | 'wishlist'; channel: 'email' | 'push' | 'whatsapp' }
+  ) => {
+    try {
+      const res = await apiClient.post(
+        `/admin/analytics/users/${encodeURIComponent(userId)}/outreach`,
+        payload,
+        { timeout: 60000 }
+      );
+      return res.data?.data || res.data;
+    } catch (err: any) {
+      const outreach = err?.response?.data?.data;
+      const wrapped: any = new Error(normalizeApiError(err));
+      wrapped.outreach = outreach || null;
+      throw wrapped;
     }
   },
 };

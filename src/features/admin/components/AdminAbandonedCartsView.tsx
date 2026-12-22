@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ShoppingCart,
   RefreshCw,
@@ -14,8 +15,14 @@ import {
   ListChecks,
   X,
   ShoppingBag,
+  Loader2,
 } from 'lucide-react';
 import { adminAnalyticsApi } from '../../../api';
+import {
+  CustomerOutreachActions,
+  CustomerOutreachRowActions,
+  type OutreachMap,
+} from './CustomerOutreachActions';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,16 +51,22 @@ interface CartRow {
   itemCount?: number;
   items?: Array<{
     product?: { title?: string; name?: string; images?: string[] };
+    productName?: string;
     productTitle?: string;
     title?: string;
     price?: number;
+    unitPrice?: number;
+    lineTotal?: number;
     quantity?: number;
     image?: string;
+    imageUrl?: string | null;
+    sku?: string | null;
   }>;
   totalAmount: number;
   updatedAt?: string;
   createdAt?: string;
   hoursSinceUpdate?: number;
+  outreach?: OutreachMap | null;
 }
 
 export const AdminAbandonedCartsView: React.FC = () => {
@@ -73,6 +86,8 @@ export const AdminAbandonedCartsView: React.FC = () => {
   const [isBulkSending, setIsBulkSending] = useState(false);
 
   const [detailCart, setDetailCart] = useState<CartRow | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
 
   const fetchCarts = useCallback(async () => {
     setIsLoading(true);
@@ -163,6 +178,34 @@ export const AdminAbandonedCartsView: React.FC = () => {
     } finally {
       setIsBulkSending(false);
     }
+  };
+
+  const openCartDetail = async (cart: CartRow) => {
+    setDetailCart(cart);
+    setDetailError(null);
+    setDetailLoading(true);
+    try {
+      const fresh = await adminAnalyticsApi.getCartById(cart._id);
+      if (fresh) {
+        setDetailCart({
+          ...cart,
+          ...fresh,
+          user: fresh.user || cart.user,
+          items: Array.isArray(fresh.items) ? fresh.items : cart.items,
+          outreach: fresh.outreach || cart.outreach || null,
+        });
+      }
+    } catch (err: any) {
+      setDetailError(err?.message || 'Could not load cart details');
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const closeCartDetail = () => {
+    setDetailCart(null);
+    setDetailError(null);
+    setDetailLoading(false);
   };
 
   const formatCurrency = (amount: number) =>
@@ -378,12 +421,13 @@ export const AdminAbandonedCartsView: React.FC = () => {
                   <th className="py-3.5 px-4">Total Amount</th>
                   <th className="py-3.5 px-4">Last Updated</th>
                   {activeSubTab === 'abandoned' && <th className="py-3.5 px-4">Abandoned For</th>}
+                  <th className="py-3.5 px-4 text-right sticky right-0 bg-slate-50">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {carts.length === 0 ? (
                   <tr>
-                    <td colSpan={activeSubTab === 'abandoned' ? 6 : 5} className="py-12 text-center text-slate-400">
+                    <td colSpan={activeSubTab === 'abandoned' ? 7 : 6} className="py-12 text-center text-slate-400">
                       {isLoading ? 'Loading carts...' : 'No carts found for this filter.'}
                     </td>
                   </tr>
@@ -394,7 +438,7 @@ export const AdminAbandonedCartsView: React.FC = () => {
                     return (
                       <tr
                         key={cart._id}
-                        onClick={() => setDetailCart(cart)}
+                        onClick={() => openCartDetail(cart)}
                         className={`hover:bg-slate-50/80 cursor-pointer transition-colors ${
                           isSelected ? 'bg-orange-50/40' : ''
                         }`}
@@ -433,6 +477,12 @@ export const AdminAbandonedCartsView: React.FC = () => {
                             </span>
                           </td>
                         )}
+                        <td
+                          className={`py-3 px-4 sticky right-0 ${isSelected ? 'bg-orange-50' : 'bg-white'}`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <CustomerOutreachRowActions userId={uid} context="cart" />
+                        </td>
                       </tr>
                     );
                   })
@@ -475,56 +525,104 @@ export const AdminAbandonedCartsView: React.FC = () => {
       )}
 
       {/* Cart Details Modal */}
-      {detailCart && (
+      {detailCart && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setDetailCart(null)}
+          className="fixed inset-0 z-[99999] bg-slate-950/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6"
+          onClick={closeCartDetail}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full p-5 space-y-4"
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${detailCart.user?.name || 'Customer'} cart`}
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-black text-navy">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="min-w-0">
+                <h3 className="text-base font-black text-navy truncate">
                   {detailCart.user?.name || 'Guest User'}&apos;s Cart
                 </h3>
-                <p className="text-xs text-slate-500">{detailCart.user?.email || detailCart.user?.phone || '—'}</p>
+                <p className="text-xs text-slate-500 truncate">{detailCart.user?.email || detailCart.user?.phone || '—'}</p>
               </div>
               <button
                 type="button"
-                onClick={() => setDetailCart(null)}
+                onClick={closeCartDetail}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+                aria-label="Close cart details"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
-              {(detailCart.items || []).length === 0 ? (
-                <p className="py-6 text-center text-xs text-slate-400">No item details available.</p>
-              ) : (
-                (detailCart.items || []).map((item, idx) => (
-                  <div key={idx} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <ShoppingBag className="w-4 h-4 text-[#A44101] shrink-0" />
-                      <div className="min-w-0">
-                        <p className="font-bold text-navy truncate">
-                          {item.productTitle || item.title || item.product?.title || item.product?.name || 'Product'}
-                        </p>
-                        <p className="text-[11px] text-slate-500">Qty: {item.quantity || 1}</p>
+            <div className="px-5 py-4 space-y-4 overflow-y-auto">
+              {detailLoading ? (
+                <div className="py-8 flex items-center justify-center gap-2 text-xs font-semibold text-slate-500">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#A44101]" />
+                  Loading cart items...
+                </div>
+              ) : null}
+              {detailError ? (
+                <p className="text-xs font-semibold text-rose-600">{detailError}</p>
+              ) : null}
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                {(detailCart.items || []).length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-400">No item details available.</p>
+                ) : (
+                  (detailCart.items || []).map((item, idx) => {
+                    const imageUrl = item.imageUrl || item.image || null;
+                    const name =
+                      item.productName ||
+                      item.productTitle ||
+                      item.title ||
+                      item.product?.title ||
+                      item.product?.name ||
+                      'Product';
+                    const amount = item.lineTotal ?? item.unitPrice ?? item.price ?? 0;
+                    return (
+                      <div key={idx} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {imageUrl ? (
+                            <img
+                              src={imageUrl}
+                              alt={name}
+                              className="w-12 h-12 rounded-lg object-cover border border-slate-200 bg-slate-50 shrink-0"
+                            />
+                          ) : (
+                            <span className="w-12 h-12 rounded-lg bg-orange-50 border border-orange-100 flex items-center justify-center shrink-0">
+                              <ShoppingBag className="w-4 h-4 text-[#A44101]" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-bold text-navy truncate">{name}</p>
+                            <p className="text-[11px] text-slate-500">
+                              Qty: {item.quantity || 1}
+                              {item.sku ? ` · ${item.sku}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-bold text-navy shrink-0">{formatCurrency(amount)}</span>
                       </div>
-                    </div>
-                    <span className="font-bold text-navy shrink-0">{formatCurrency(item.price || 0)}</span>
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-sm">
-              <span className="font-bold text-slate-500">Total Amount</span>
-              <span className="font-black text-navy">{formatCurrency(detailCart.totalAmount)}</span>
+                    );
+                  })
+                )}
+              </div>
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-sm">
+                <span className="font-bold text-slate-500">Total Amount</span>
+                <span className="font-black text-navy">{formatCurrency(detailCart.totalAmount)}</span>
+              </div>
+              {!detailLoading ? (
+                <CustomerOutreachActions
+                  userId={detailCart.user?._id}
+                  context="cart"
+                  outreach={detailCart.outreach}
+                  onOutreachChange={(outreach) =>
+                    setDetailCart((prev) => (prev ? { ...prev, outreach } : prev))
+                  }
+                />
+              ) : null}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
