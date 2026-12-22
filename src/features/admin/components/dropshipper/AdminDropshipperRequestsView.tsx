@@ -19,7 +19,7 @@ import {
   setSelectedRequest,
 } from '../../../../store/adminDropshipperSlice';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
-import { AdminDropshipperRequest } from '../../../../api';
+import { AdminDropshipperRequest } from '../../../../api/adminIndex';
 import toast from 'react-hot-toast';
 
 export const AdminDropshipperRequestsView: React.FC = () => {

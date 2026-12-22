@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { giftEnquiriesApi } from '../api/giftEnquiriesApi';
-import { mockAdminStore } from '../features/admin/mockAdminStore';
 
 interface CustomizeGiftPageProps {
   onBackToHome: () => void;
@@ -265,24 +264,6 @@ export const CustomizeGiftPage: React.FC<CustomizeGiftPageProps> = ({ onBackToHo
         submittedAt,
         alreadyRegistered: isAlready,
       };
-
-      // Also register to mockAdminStore for local leads view
-      try {
-        mockAdminStore.addLead({
-          id: `lead-gift-${Date.now()}`,
-          name: name.trim(),
-          phone: cleanPhone,
-          email: email.trim() || `${cleanPhone}@giftings.in`,
-          interestCategory: `Custom Gift: ${giftCategory} (${occasion}, Qty: ${quantity})`,
-          source: 'Bulk Inquiry',
-          businessName: organizationName.trim() || undefined,
-          location: city.trim(),
-          inquiryDetails: `${customMsg} Target Date: ${targetDeliveryDate || 'Flexible'}`,
-          status: 'New',
-        });
-      } catch (err) {
-        console.warn('Could not save custom gift lead to mockAdminStore', err);
-      }
 
       setSubmittedData(submitted);
       window.scrollTo({ top: 0, behavior: 'smooth' });

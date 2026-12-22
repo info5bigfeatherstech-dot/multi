@@ -4,7 +4,7 @@ import { X, Upload, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppDispatch } from '../../../../../store/hooks';
 import { updateCategory, setCategoriesFromApi, AdminCategory } from '../../../../../store/adminProductsSlice';
-import { adminCategoriesApi } from '../../../../../api';
+import { adminCategoriesApi } from '../../../../../api/adminIndex';
 
 interface AddSubCategoryModalProps {
   parentCategory: AdminCategory;

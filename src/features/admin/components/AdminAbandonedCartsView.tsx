@@ -17,7 +17,7 @@ import {
   ShoppingBag,
   Loader2,
 } from 'lucide-react';
-import { adminAnalyticsApi } from '../../../api';
+import { adminAnalyticsApi } from '../../../api/adminIndex';
 import {
   CustomerOutreachActions,
   CustomerOutreachRowActions,

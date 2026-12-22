@@ -8,7 +8,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { mockAdminStore, AdminAbandonedCart, AdminLead, AdminCoupon } from '../mockAdminStore';
-import { adminAnalyticsApi, adminCouponsApi } from '../../../api';
+import { adminAnalyticsApi, adminCouponsApi } from '../../../api/adminIndex';
 
 interface AdminGrowthViewProps {
   initialSubTab?: 'leads' | 'abandoned' | 'marketing';

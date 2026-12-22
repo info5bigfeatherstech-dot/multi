@@ -7,7 +7,7 @@ import {
   setProductsFromApi, 
   setCategoriesFromApi 
 } from '../../../store/adminProductsSlice';
-import { adminCategoriesApi } from '../../../api';
+import { adminCategoriesApi } from '../../../api/adminIndex';
 import { fetchAllAdminProducts, mapAdminProductFromApi } from '../adminCatalogLoader';
 import toast from 'react-hot-toast';
 

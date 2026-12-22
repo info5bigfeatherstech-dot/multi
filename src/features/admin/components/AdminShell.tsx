@@ -53,7 +53,7 @@ import {
   adminOosInquiriesApi,
   adminReturnsApi,
   adminRtoApi
-} from '../../../api';
+} from '../../../api/adminIndex';
 
 export type AdminTab = 
   | 'dashboard' 

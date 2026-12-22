@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { giftEnquiriesApi } from '../api/giftEnquiriesApi';
-import { mockAdminStore } from '../features/admin/mockAdminStore';
 
 interface BulkOrdersPageProps {
   onBackToHome: () => void;
@@ -173,24 +172,6 @@ export const BulkOrdersPage: React.FC<BulkOrdersPageProps> = ({ onBackToHome, on
         notes: notes.trim(),
         alreadyRegistered: isAlready,
       };
-
-      // Also register to mockAdminStore for local admin view compatibility
-      try {
-        mockAdminStore.addLead({
-          id: `lead-bulk-${Date.now()}`,
-          name: fullName.trim(),
-          phone: cleanPhone,
-          email: email.trim() || `${cleanPhone}@wholesale.in`,
-          interestCategory: `Bulk: ${businessType} (${categoryInterest})`,
-          source: 'Bulk Inquiry',
-          businessName: businessName.trim() || undefined,
-          location: cityState.trim(),
-          inquiryDetails: fullMessage,
-          status: 'New',
-        });
-      } catch (err) {
-        console.warn('Could not save to mockAdminStore', err);
-      }
 
       setSubmittedInquiry(inquiryData);
       window.scrollTo({ top: 0, behavior: 'smooth' });

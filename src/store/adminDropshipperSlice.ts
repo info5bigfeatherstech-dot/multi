@@ -4,7 +4,7 @@ import {
   AdminDropshipperRequest,
   AdminDropshipperAccount,
   AdminDropshipperSettings,
-} from "../api";
+} from "../api/adminIndex";
 
 export interface AdminDropshipperState {
   settings: AdminDropshipperSettings | null;

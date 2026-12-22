@@ -66,12 +66,12 @@ function mapSavedAddress(a: any): CheckoutSavedAddress {
     state: a?.state || '',
   };
 }
+import { CheckoutShippingSpeedCards } from '../features/sameDayDelivery/CheckoutShippingSpeedCards';
 import {
-  CheckoutShippingSpeedCards,
   DEFAULT_SAME_DAY_OPTION,
   DeliveryMode,
   SameDayOption,
-} from '../features/sameDayDelivery';
+} from '../features/sameDayDelivery/types';
 
 interface CheckoutPageProps {
   onBackToHome?: () => void;

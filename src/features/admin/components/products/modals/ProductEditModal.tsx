@@ -23,7 +23,7 @@ import {
 import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../../../../../store/hooks';
 import { updateProduct, addProduct, AdminProduct, ProductVariant } from '../../../../../store/adminProductsSlice';
-import { adminProductsApi, adminCategoriesApi } from '../../../../../api';
+import { adminProductsApi, adminCategoriesApi } from '../../../../../api/adminIndex';
 import { 
   Select, 
   SelectContent, 

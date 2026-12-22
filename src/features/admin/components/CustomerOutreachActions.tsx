@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Bell, Loader2, Mail, MessageCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { adminAnalyticsApi } from '../../../api';
+import { adminAnalyticsApi } from '../../../api/adminIndex';
 
 export type OutreachChannel = 'email' | 'push' | 'whatsapp';
 export type OutreachContext = 'cart' | 'wishlist';

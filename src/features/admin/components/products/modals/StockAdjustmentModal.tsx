@@ -4,7 +4,7 @@ import { Warehouse, X, Plus, Minus, Check, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppDispatch } from '../../../../../store/hooks';
 import { adjustStock, AdminProduct, InventoryLog } from '../../../../../store/adminProductsSlice';
-import { adminInventoryApi } from '../../../../../api';
+import { adminInventoryApi } from '../../../../../api/adminIndex';
 
 interface StockAdjustmentModalProps {
   product: AdminProduct;

@@ -19,7 +19,7 @@ import {
   Loader2,
   X
 } from 'lucide-react';
-import { adminOosInquiriesApi, AdminOosInquiry } from '../../../api';
+import { adminOosInquiriesApi, AdminOosInquiry } from '../../../api/adminIndex';
 import toast from 'react-hot-toast';
 
 export const AdminOutOfStockInquiriesView: React.FC = () => {

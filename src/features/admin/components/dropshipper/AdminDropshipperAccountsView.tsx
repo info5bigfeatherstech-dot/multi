@@ -25,7 +25,7 @@ import {
   clearAdminDropshipperError,
 } from '../../../../store/adminDropshipperSlice';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
-import { AdminDropshipperAccount } from '../../../../api';
+import { AdminDropshipperAccount } from '../../../../api/adminIndex';
 
 const formatDate = (dateStr?: string | null): string => {
   if (!dateStr) return '—';

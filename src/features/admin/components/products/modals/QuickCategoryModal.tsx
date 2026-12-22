@@ -21,7 +21,7 @@ import {
   setCategoriesFromApi, 
   AdminCategory 
 } from '../../../../../store/adminProductsSlice';
-import { adminCategoriesApi } from '../../../../../api';
+import { adminCategoriesApi } from '../../../../../api/adminIndex';
 
 interface QuickCategoryModalProps {
   categoryToEdit?: AdminCategory | null;

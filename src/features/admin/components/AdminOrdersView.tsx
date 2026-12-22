@@ -11,7 +11,7 @@ import {
   Download,
 } from 'lucide-react';
 import { OrderStatus, AdminOrder, mockAdminStore } from '../mockAdminStore';
-import { adminOrdersApi, apiClient } from '../../../api';
+import { adminOrdersApi, apiClient } from '../../../api/adminIndex';
 import { canViewOrdersRevenue } from '../roles';
 import { AdminOrderDetailView } from './AdminOrderDetailView';
 import { AdminOrderFulfillmentPanel } from './AdminOrderFulfillmentPanel';

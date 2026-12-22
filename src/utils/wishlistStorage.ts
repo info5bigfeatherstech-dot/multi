@@ -1,4 +1,5 @@
 import { storefrontWishlistApi } from '../api';
+import { isDeskPortal } from '../api/deskPortal';
 import { isAuthenticated } from './authGuard';
 
 /**
@@ -11,7 +12,7 @@ const STORAGE_KEY = 'abb_storefront_wishlist_ids';
 
 const isAdminRoute = (): boolean => {
   if (typeof window === 'undefined') return false;
-  return window.location.pathname.startsWith('/admin') || window.location.hash.startsWith('#admin');
+  return isDeskPortal();
 };
 
 /**

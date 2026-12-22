@@ -14,7 +14,6 @@ import { ANNOUNCEMENT_DATA, STORE_CATEGORIES } from '../data/storeData';
 
 interface FooterProps {
   onSelectCategory?: (categoryId: string) => void;
-  onGoToAdmin?: () => void;
   onGoToContact?: () => void;
   onGoToBulkOrders?: () => void;
   onGoToCustomizeGift?: () => void;
@@ -24,7 +23,6 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({
   onSelectCategory,
-  onGoToAdmin: _onGoToAdmin,
   onGoToContact,
   onGoToBulkOrders,
   onGoToCustomizeGift,

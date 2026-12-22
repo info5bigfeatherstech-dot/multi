@@ -232,12 +232,12 @@ export const ApiStatusInspector: React.FC = () => {
                 <div className="p-3 rounded-xl bg-slate-800/80 border border-slate-700 space-y-1">
                   <span className="text-slate-400 block font-medium">Admin Bearer Token:</span>
                   <span className="font-mono text-amber-400 text-[11px] break-all">
-                    {adminToken ? `Bearer ${adminToken.slice(0, 30)}...` : 'None (Sign in at /admin to inject token)'}
+                    {adminToken ? `Bearer ${adminToken.slice(0, 30)}...` : 'None'}
                   </span>
                 </div>
 
                 <p className="text-[10px] text-slate-400">
-                  Requests to paths containing <code className="text-amber-300">/admin</code> automatically inject the admin access token; all other routes inject the customer token.
+                  Desk requests automatically inject the admin access token; all other routes inject the customer token.
                 </p>
               </div>
             )}

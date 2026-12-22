@@ -11,7 +11,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { mockAdminStore, AdminUser } from '../mockAdminStore';
-import { adminAuthApi, adminStaffApi } from '../../../api';
+import { adminAuthApi, adminStaffApi } from '../../../api/adminIndex';
 import toast from 'react-hot-toast';
 
 const LOCKOUT_SEQUENCE = [0, 0, 0, 30, 60, 300];

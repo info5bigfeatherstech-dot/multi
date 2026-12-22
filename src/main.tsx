@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { Toaster } from 'react-hot-toast';
-import { store } from './store/store';
+import { storefrontStore } from './store/storefrontStore';
 import App from './App';
 import './index.css';
 
@@ -12,7 +12,7 @@ if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
-    <Provider store={store}>
+    <Provider store={storefrontStore}>
       <App />
       <Toaster 
         position="bottom-right" 

@@ -29,7 +29,7 @@ import {
   ExternalLink,
   ZoomIn
 } from 'lucide-react';
-import { adminReturnsApi, AdminReturnRequestItem } from '../../../api';
+import { adminReturnsApi, AdminReturnRequestItem } from '../../../api/adminIndex';
 import toast from 'react-hot-toast';
 
 export const AdminReturnsRefundsView: React.FC = () => {

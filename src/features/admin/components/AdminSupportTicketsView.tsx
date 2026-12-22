@@ -11,7 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { supportTicketsApi } from '../../../api';
+import { supportTicketsApi } from '../../../api/adminIndex';
 
 export interface StoredSupportTicket {
   ticketId: string;

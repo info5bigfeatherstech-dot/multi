@@ -12,7 +12,7 @@ import {
   setVariantDropshipPrice,
   toggleVariantDropshipListing,
 } from '../../../../store/adminDropshipperSlice';
-import { adminProductsApi } from '../../../../api';
+import { adminProductsApi } from '../../../../api/adminIndex';
 import toast from 'react-hot-toast';
 
 const getCategoryName = (category: any): string => {

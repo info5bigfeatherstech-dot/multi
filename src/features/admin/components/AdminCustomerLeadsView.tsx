@@ -18,7 +18,7 @@ import {
   Bell,
   ListChecks
 } from 'lucide-react';
-import { adminAnalyticsApi } from '../../../api';
+import { adminAnalyticsApi } from '../../../api/adminIndex';
 import { CustomerLeadDetailPanel } from './CustomerLeadDetailPanel';
 import {
   DropdownMenu,

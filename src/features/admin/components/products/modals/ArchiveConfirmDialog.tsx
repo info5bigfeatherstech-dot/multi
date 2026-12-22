@@ -4,7 +4,7 @@ import { AlertTriangle, X, Archive, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppDispatch } from '../../../../../store/hooks';
 import { archiveProduct, deleteProduct, AdminProduct } from '../../../../../store/adminProductsSlice';
-import { adminProductsApi } from '../../../../../api';
+import { adminProductsApi } from '../../../../../api/adminIndex';
 
 interface ArchiveConfirmDialogProps {
   product: AdminProduct;

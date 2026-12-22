@@ -15,7 +15,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { AdminOrder } from '../mockAdminStore';
-import { adminOrdersApi, adminAnalyticsApi, adminProductsApi } from '../../../api';
+import { adminOrdersApi, adminAnalyticsApi, adminProductsApi } from '../../../api/adminIndex';
 
 interface AdminDashboardViewProps {
   onNavigateToOrders: (statusFilter?: string) => void;

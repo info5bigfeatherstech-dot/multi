@@ -15,7 +15,7 @@ import {
   ShoppingBag,
   PieChart
 } from 'lucide-react';
-import { adminAnalyticsApi, adminOrdersApi } from '../../../api';
+import { adminAnalyticsApi, adminOrdersApi } from '../../../api/adminIndex';
 import { mockAdminStore } from '../mockAdminStore';
 import { canViewOrdersRevenue } from '../roles';
 

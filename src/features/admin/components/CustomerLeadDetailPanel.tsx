@@ -13,7 +13,7 @@ import {
   RefreshCw,
   MessageCircle,
 } from 'lucide-react';
-import { adminAnalyticsApi } from '../../../api';
+import { adminAnalyticsApi } from '../../../api/adminIndex';
 
 export interface CustomerLeadDetailFallback {
   id: string;

@@ -25,9 +25,10 @@ import { AdminGiftEnquiriesView } from './components/enquiries/AdminGiftEnquirie
 import { AdminSupportTicketsView } from './components/AdminSupportTicketsView';
 import { AdminSameDayOrdersPanel } from '../sameDayDelivery';
 
-import { refreshAdminAccessToken, clearAdminTokens, adminAuthApi, adminStaffApi, isAdminAccessTokenExpired } from '../../api';
+import { refreshAdminAccessToken, clearAdminTokens, adminAuthApi, adminStaffApi, isAdminAccessTokenExpired } from '../../api/adminIndex';
 import { store } from '../../store/store';
 import { setProductsFromApi } from '../../store/adminProductsSlice';
+import { deskPath, DESK_BASE_PATH } from '../../desk/deskPath';
 import { fetchAllAdminProducts, mapAdminProductFromApi } from './adminCatalogLoader';
 import { canAccessAdminTab, canViewOrdersRevenue, getDefaultAdminTabForRole, isPackingViewerRole } from './roles';
 
@@ -203,7 +204,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       if (fallbackTab !== currentTab) {
         setCurrentTab(fallbackTab);
         if (typeof window !== 'undefined') {
-          window.history.replaceState(null, '', `/admin/${fallbackTab}`);
+          window.history.replaceState(null, '', deskPath(fallbackTab));
         }
       }
     }
@@ -214,7 +215,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
     const defaultTab = getDefaultAdminTabForRole(user.role, user.permissions) as AdminTab;
     setCurrentTab(defaultTab);
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', `/admin/${defaultTab}`);
+      window.history.pushState(null, '', deskPath(defaultTab));
     }
   };
 
@@ -223,7 +224,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       mockAdminStore.logout();
       setCurrentUser(null);
       if (typeof window !== 'undefined') {
-        window.history.pushState(null, '', '/admin/login');
+        window.history.pushState(null, '', deskPath('login'));
       }
     });
   };
@@ -273,7 +274,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
       else if (path.includes('settings-suggest')) setCurrentTab('settings-suggest');
       else if (path.includes('settings-other') || path.includes('settings-backup')) setCurrentTab('settings-other');
       else if (path.includes('settings')) setCurrentTab('settings-controls');
-      else if (path.includes('dashboard') || path === '/admin') setCurrentTab('dashboard');
+      else if (path.includes('dashboard') || path === DESK_BASE_PATH) setCurrentTab('dashboard');
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -283,21 +284,21 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
     setOrderFilter(statusFilter);
     setCurrentTab('orders');
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', '/admin/orders');
+      window.history.pushState(null, '', deskPath('orders'));
     }
   };
 
   const handleNavigateToProducts = () => {
     setCurrentTab('products');
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', '/admin/products');
+      window.history.pushState(null, '', deskPath('products'));
     }
   };
 
   const handleNavigateToAbandoned = () => {
     setCurrentTab('abandoned');
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', '/admin/abandoned');
+      window.history.pushState(null, '', deskPath('abandoned'));
     }
   };
 
@@ -307,7 +308,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
     }
     setCurrentTab(tab);
     if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', `/admin/${tab}`);
+      window.history.pushState(null, '', deskPath(tab));
     }
   };
 

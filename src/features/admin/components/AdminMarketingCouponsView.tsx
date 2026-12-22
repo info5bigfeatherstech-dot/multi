@@ -13,7 +13,7 @@ import {
   CheckCircle2,
   Pencil
 } from 'lucide-react';
-import { adminCouponsApi } from '../../../api';
+import { adminCouponsApi } from '../../../api/adminIndex';
 import toast from 'react-hot-toast';
 import { DatePicker } from '../../../components/ui/calendar';
 

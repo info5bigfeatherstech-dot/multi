@@ -15,7 +15,6 @@ import { Footer } from "./components/Footer";
 import { CartDrawer } from "./components/CartDrawer";
 import { CartProvider } from "./context/CartContext";
 import { ProductItem } from "./data/storeData";
-import { AdminApp } from "./features/admin/AdminApp";
 import { ContactPage } from "./components/ContactPage";
 import { BulkOrdersPage } from "./components/BulkOrdersPage";
 import { CustomizeGiftPage } from "./components/CustomizeGiftPage";
@@ -48,7 +47,6 @@ type ViewType =
   | "wishlist"
   | "profile"
   | "checkout"
-  | "admin"
   | "contact"
   | "bulk-orders"
   | "deals"
@@ -79,14 +77,6 @@ export const App: React.FC = () => {
     if (typeof window === "undefined") return "home";
     const path = window.location.pathname.toLowerCase();
     const hash = window.location.hash.toLowerCase();
-    if (
-      path === "/admin" ||
-      path.startsWith("/admin") ||
-      hash === "#admin" ||
-      hash.startsWith("#admin")
-    ) {
-      return "admin";
-    }
     if (
       path === "/login" ||
       path === "/signin" ||
@@ -336,9 +326,6 @@ export const App: React.FC = () => {
         } else if (rawHash === "#address" || rawHash === "#addresses") {
           path = "/address";
           window.history.replaceState(null, "", "/address");
-        } else if (rawHash === "#admin" || rawHash.startsWith("#admin")) {
-          path = "/admin/dashboard";
-          window.history.replaceState(null, "", "/admin/dashboard");
         } else if (
           rawHash === "#customize-gift" ||
           rawHash === "#custom-gift" ||
@@ -410,11 +397,7 @@ export const App: React.FC = () => {
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-      if (path === "/admin" || path.startsWith("/admin")) {
-        setCurrentView("admin");
-        setSelectedProduct(null);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      } else if (
+      if (
         path === "/customize-gift" ||
         path === "/custom-gift" ||
         path === "/customize" ||
@@ -776,21 +759,9 @@ export const App: React.FC = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleGoToAdmin = () => {
-    setCurrentView("admin");
-    setSelectedProduct(null);
-    window.history.pushState(null, "", "/admin/dashboard");
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
   // Full-screen dedicated Influencer Collaboration Form
   if (currentView === "influencer") {
     return <InfluencerPage onBackToStore={handleBackToStore} />;
-  }
-
-  // Full-screen dedicated Admin App view
-  if (currentView === "admin") {
-    return <AdminApp onBackToStore={handleBackToStore} />;
   }
 
   // Full-screen dedicated Login Page view
@@ -825,7 +796,6 @@ export const App: React.FC = () => {
           onGoToHome={handleBackToStore}
           onSelectCategory={handleSelectCategory}
           onSelectProduct={handleSelectProduct}
-          onGoToAdmin={handleGoToAdmin}
           onGoToContact={handleGoToContact}
           onGoToBulkOrders={handleGoToBulkOrders}
           onGoToCustomizeGift={handleGoToCustomizeGift}
@@ -994,7 +964,6 @@ export const App: React.FC = () => {
         <Footer
           onGoToBecomeDropshipper={handleGoToBecomeDropshipper}
           onSelectCategory={handleSelectCategory}
-          onGoToAdmin={handleGoToAdmin}
           onGoToContact={handleGoToContact}
           onGoToBulkOrders={handleGoToBulkOrders}
           onGoToCustomizeGift={handleGoToCustomizeGift}

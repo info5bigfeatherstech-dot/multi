@@ -724,6 +724,16 @@ export const storefrontCheckoutApi = {
     }
   },
 
+  // Public coupons for product and marketing pages. Guests can read these.
+  getPublicCoupons: async () => {
+    try {
+      const res = await apiClient.get("/public/coupons");
+      return res.data?.coupons || res.data?.data || res.data || [];
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+
   // Available promotional discount coupons
   getAvailableCoupons: async () => {
     try {

@@ -203,7 +203,6 @@ export interface HeaderProps {
   onGoToCheckout?: () => void;
   onGoToHome?: () => void;
   onSelectCategory?: (categoryId: string, subcategory?: string) => void;
-  onGoToAdmin?: () => void;
   onGoToContact?: () => void;
   onGoToBulkOrders?: () => void;
   onGoToCustomizeGift?: () => void;
@@ -280,7 +279,6 @@ export const Header: React.FC<HeaderProps> = ({
   onGoToHome,
   onSelectCategory,
   onSelectProduct,
-  onGoToAdmin,
   onGoToContact,
   onGoToBulkOrders,
   onGoToCustomizeGift,
@@ -1643,22 +1641,6 @@ export const Header: React.FC<HeaderProps> = ({
                       </span>
                     </a>
 
-                    <a
-                      href="/admin/dashboard"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setIsMobileMenuOpen(false);
-                        if (onGoToAdmin) onGoToAdmin();
-                        else {
-                          window.history.pushState(null, '', '/admin/dashboard');
-                          window.dispatchEvent(new PopStateEvent('popstate'));
-                        }
-                      }}
-                      className="flex items-center gap-3 px-3 py-2 rounded-theme hover:bg-amber-100/60 text-amber-900 font-bold cursor-pointer"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-[#A44101]" />
-                      <span>Admin Management Portal</span>
-                    </a>
                   </div>
                 </div>
               </div>

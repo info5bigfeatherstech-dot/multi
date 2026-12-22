@@ -25,7 +25,6 @@ import { toast } from 'react-hot-toast';
 import { 
   apiClient,
   storefrontProductsApi, 
-  adminCouponsApi,
   storefrontCheckoutApi
 } from '../api';
 import { ProductReviewsSection } from '../features/reviews';
@@ -234,8 +233,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     let isMounted = true;
     setIsLoadingCoupons(true);
 
-    adminCouponsApi
-      .getAll()
+    storefrontCheckoutApi
+      .getPublicCoupons()
       .then((res: any) => {
         if (!isMounted) return;
         const rawList = Array.isArray(res) ? res : res?.coupons || res?.data || [];
@@ -275,7 +274,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           }
         }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         console.warn('Failed to load coupons from API:', err);
         if (isMounted) {
           setAvailableCoupons([

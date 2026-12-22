@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../../../store/hooks';
 import { AdminCategory, deleteCategory } from '../../../../store/adminProductsSlice';
-import { adminCategoriesApi } from '../../../../api';
+import { adminCategoriesApi } from '../../../../api/adminIndex';
 import { AddSubCategoryModal } from './modals/AddSubCategoryModal';
 import toast from 'react-hot-toast';
 

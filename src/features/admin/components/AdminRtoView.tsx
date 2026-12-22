@@ -20,7 +20,7 @@ import {
   TrendingUp,
   BarChart2
 } from 'lucide-react';
-import { adminRtoApi, AdminRtoOrder } from '../../../api';
+import { adminRtoApi, AdminRtoOrder } from '../../../api/adminIndex';
 import {
   Select,
   SelectContent,

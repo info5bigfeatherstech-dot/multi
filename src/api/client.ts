@@ -1,4 +1,5 @@
 import axios, { InternalAxiosRequestConfig } from "axios";
+import { isDeskPortal } from "./deskPortal";
 
 const normalizeApiUrl = (raw?: string): string => {
   if (!raw) return "/api";
@@ -201,7 +202,7 @@ export async function refreshCustomerAccessToken(): Promise<string | null> {
   if (
     !refreshToken &&
     typeof window !== "undefined" &&
-    (window.location.pathname.startsWith("/admin") || window.location.hash.startsWith("#admin"))
+    isDeskPortal()
   ) {
     return null;
   }
@@ -368,10 +369,7 @@ apiClient.interceptors.request.use(
       Boolean(typeof (config as any)?.headers?.get === "function" && (config as any)?.headers.get("x-storefront") === "admin-ecomm") ||
       url.includes("/admin") ||
       url.includes("/categories/admin") ||
-      (typeof window !== "undefined" && (
-        window.location.pathname.startsWith("/admin") ||
-        window.location.hash.startsWith("#admin")
-      ));
+      (typeof window !== "undefined" && isDeskPortal());
 
     const isDropshipperRoute =
       !isAdminRoute &&
@@ -481,10 +479,7 @@ apiClient.interceptors.response.use(
       Boolean(typeof (originalConfig as any)?.headers?.get === "function" && (originalConfig as any)?.headers.get("x-storefront") === "admin-ecomm") ||
       url.includes("/admin") ||
       url.includes("/categories/admin") ||
-      (typeof window !== "undefined" && (
-        window.location.pathname.startsWith("/admin") ||
-        window.location.hash.startsWith("#admin")
-      ));
+      (typeof window !== "undefined" && isDeskPortal());
 
     const isDropshipperRoute =
       !isAdminRoute &&

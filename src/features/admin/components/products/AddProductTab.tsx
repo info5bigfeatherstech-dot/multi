@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../../../store/hooks';
 import { addProduct, AdminProduct } from '../../../../store/adminProductsSlice';
-import { adminProductsApi } from '../../../../api';
+import { adminProductsApi } from '../../../../api/adminIndex';
 import toast from 'react-hot-toast';
 import { 
   Select, 

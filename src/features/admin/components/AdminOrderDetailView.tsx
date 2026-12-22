@@ -14,7 +14,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useAppSelector } from '../../../store/hooks';
-import { adminOrdersApi } from '../../../api';
+import { adminOrdersApi } from '../../../api/adminIndex';
 import { adminShippingLabelApi, type LabelSettingsStorefront } from '../../../api/adminApi';
 import { mockAdminStore } from '../mockAdminStore';
 import { SameDayFulfillmentActions, isSameDayOrderRecord } from '../../sameDayDelivery';
