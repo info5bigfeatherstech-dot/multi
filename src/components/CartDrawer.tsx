@@ -151,7 +151,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onGoToCheckout }) => {
                         <StorefrontProductImage
                           src={item.image}
                           alt={item.title}
-                          className="w-16 h-16 sm:w-18 sm:h-18 rounded-lg border border-slate-100 shrink-0 overflow-hidden"
+                          className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg border border-slate-100 shrink-0 overflow-hidden"
                           imgClassName="w-full h-full object-cover"
                         />
 

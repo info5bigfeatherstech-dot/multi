@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Package } from 'lucide-react';
 import { isPlaceholderProductImage } from '../utils/storefrontVariants';
 
@@ -17,6 +17,11 @@ export const StorefrontProductImage: React.FC<StorefrontProductImageProps> = ({
 }) => {
   const [failed, setFailed] = useState(false);
   const url = String(src || '').trim();
+
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+
   const showImage = Boolean(url) && !isPlaceholderProductImage(url) && !failed;
 
   if (!showImage) {
@@ -29,12 +34,14 @@ export const StorefrontProductImage: React.FC<StorefrontProductImageProps> = ({
   }
 
   return (
-    <img
-      src={url}
-      alt={alt}
-      className={imgClassName}
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
+    <div className={className}>
+      <img
+        src={url}
+        alt={alt}
+        className={`${imgClassName} block`.trim()}
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    </div>
   );
 };
