@@ -14,6 +14,8 @@ import {
   MapPin
 } from 'lucide-react';
 import { useAppSelector } from '../../../../store/hooks';
+import { displayProductImage, PRODUCT_IMAGE_PLACEHOLDER } from '../../productImageUpload';
+import { adminProductDisplayName, adminProductIdentitySearchText } from '../../adminProductIdentity';
 import { AdminProduct } from '../../../../store/adminProductsSlice';
 import { 
   Select, 
@@ -52,7 +54,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({ onQuickAdjust }) => 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       list = list.filter(p => 
-        String(p.title || '').toLowerCase().includes(q) ||
+        adminProductIdentitySearchText(p).includes(q) ||
         String(p.sku || '').toLowerCase().includes(q) ||
         (p.binLocation && p.binLocation.toLowerCase().includes(q))
       );
@@ -252,9 +254,11 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({ onQuickAdjust }) => 
                     const isOutOfStock = p.stock === 0;
                     const isLowStock = p.stock > 0 && p.stock <= threshold;
 
-                    const displayImage = typeof p.image === 'string' && p.image
-                      ? p.image
-                      : ((p.image as any)?.url || (p.image as any)?.secure_url || '/images/products/placeholder.png');
+                    const displayImage = displayProductImage(
+                      typeof p.image === 'string' && p.image
+                        ? p.image
+                        : ((p.image as any)?.url || (p.image as any)?.secure_url || '')
+                    );
 
                     return (
                       <tr key={p.id} className="hover:bg-slate-50/70 transition-colors">
@@ -263,15 +267,15 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({ onQuickAdjust }) => 
                           <div className="flex items-center gap-3">
                             <img
                               src={displayImage}
-                              alt={p.title}
+                              alt={adminProductDisplayName(p)}
                               className="w-10 h-10 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0"
                               onError={(e) => {
-                                (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=150&q=80';
+                                (e.target as HTMLImageElement).src = PRODUCT_IMAGE_PLACEHOLDER;
                               }}
                             />
                             <div className="min-w-0 max-w-xs md:max-w-md">
                               <div className="font-semibold text-slate-900 truncate">
-                                {p.title}
+                                {adminProductDisplayName(p)}
                               </div>
                               <div className="font-mono text-[11px] text-slate-500 mt-0.5">
                                 SKU: {p.sku}

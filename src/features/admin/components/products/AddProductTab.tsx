@@ -864,10 +864,15 @@ export const AddProductTab: React.FC<AddProductTabProps> = ({
         }
       };
 
-      // Attributes dictionary object from specs
+      // Product attributes follow the primary variant. Shared specs stay only when they are not option keys.
       const attributesObj: Record<string, string> = {};
+      (primaryVariant?.attributes || []).forEach(a => {
+        if (a.key.trim() && a.value.trim()) {
+          attributesObj[a.key.trim()] = a.value.trim();
+        }
+      });
       specs.forEach(s => {
-        if (s.key.trim() && s.value.trim()) {
+        if (s.key.trim() && s.value.trim() && !attributesObj[s.key.trim()]) {
           attributesObj[s.key.trim()] = s.value.trim();
         }
       });

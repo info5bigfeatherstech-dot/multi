@@ -27,20 +27,32 @@ import {
   storefrontProductsApi, 
   storefrontCheckoutApi
 } from '../api';
-import { ProductReviewsSection } from '../features/reviews';
-import { isProductActive, getDeterministicRating } from '../utils/productUtils';
+import { ProductReviewsSection, useProductReviews } from '../features/reviews';
+import { StorefrontProductImage } from './StorefrontProductImage';
+import { isProductActive } from '../utils/productUtils';
+import {
+  formatStorefrontKg,
+  isStorefrontVariantOutOfStock,
+  productNeedsOptionChoice,
+  storefrontCardVariantFields,
+  storefrontProductImage,
+  formatStorefrontCm,
+  storefrontShippingDimensions,
+  storefrontShippingWeightKg,
+  storefrontVariantDisplayDescription,
+  storefrontVariantDisplayTitle,
+  storefrontVariantId,
+  storefrontVariantImages,
+  storefrontVariantLabel,
+  storefrontVariantPrice,
+  storefrontVariantStock,
+  storefrontVolumetricWeightKg,
+  isPlaceholderProductImage,
+  type StorefrontVariant,
+} from '../utils/storefrontVariants';
 
 const mapBackendProductToItem = (p: any): ProductItem => {
-  const img =
-    p.variants?.[0]?.images?.[0]?.url ||
-    (typeof p.variants?.[0]?.images?.[0] === 'string' ? p.variants?.[0]?.images?.[0] : null) ||
-    p.cardImage?.url ||
-    (Array.isArray(p.images) && p.images[0]?.url) ||
-    (typeof p.thumbnail === 'string' && p.thumbnail.startsWith('http') ? p.thumbnail : null) ||
-    p.image ||
-    p.category?.cardImage?.url ||
-    p.category?.image?.url ||
-    'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=600&q=80';
+  const img = storefrontProductImage(p);
 
   const currentPrice = Number(
     p.minPrice ||
@@ -69,7 +81,6 @@ const mapBackendProductToItem = (p: any): ProductItem => {
       : p.category.name || p.category.slug || ''
     : 'General';
 
-  const rInfo = getDeterministicRating(p._id || p.id || p.title || p.name || '');
   return {
     id: p._id || p.id || p.slug,
     slug: p.slug,
@@ -79,13 +90,15 @@ const mapBackendProductToItem = (p: any): ProductItem => {
     originalPrice,
     discountPercentage,
     image: img,
+    productCode: String(p.variants?.[0]?.productCode || p.productCode || '').trim() || undefined,
     rating: typeof p.rating === 'number' && p.rating > 0 
       ? p.rating 
-      : (p.rating?.value && p.rating.value > 0 ? p.rating.value : rInfo.rating),
-    reviews: Number(p.rating?.count || p.soldInfo?.count || rInfo.reviews),
+      : (p.rating?.value && p.rating.value > 0 ? p.rating.value : 0),
+    reviews: Number(p.rating?.count || p.reviewSummary?.count || 0),
     inStock: p.inStock !== undefined ? p.inStock : true,
     isTopDeal: discountPercentage >= 40,
     tag: p.appliedTags?.[0] || (discountPercentage >= 50 ? 'MEGA DEAL' : undefined),
+    ...storefrontCardVariantFields(p),
   };
 };
 
@@ -163,26 +176,39 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     setSelectedImage(productImages[nextIndex]);
   };
   const [backendDetail, setBackendDetail] = useState<any>(null);
+  const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [quantity, setQuantity] = useState<number>(1);
   const [isAddedToCart, setIsAddedToCart] = useState<boolean>(false);
   const [isWishlisted, setIsWishlisted] = useState<boolean>(() => isItemInWishlist(product.id));
 
   useEffect(() => {
-    setIsWishlisted(isItemInWishlist(product.id));
-    const handleSyncWishlist = () => {
-      setIsWishlisted(isItemInWishlist(product.id));
+    const syncWishlistState = () => {
+      setIsWishlisted(isItemInWishlist(backendDetail?._id || product.id, selectedVariantId || undefined));
     };
-    window.addEventListener('abb_wishlist_change', handleSyncWishlist);
-    return () => window.removeEventListener('abb_wishlist_change', handleSyncWishlist);
-  }, [product.id]);
+    syncWishlistState();
+    window.addEventListener('abb_wishlist_change', syncWishlistState);
+    return () => window.removeEventListener('abb_wishlist_change', syncWishlistState);
+  }, [product.id, backendDetail?._id, selectedVariantId]);
 
   const [activeTab, setActiveTab] = useState<'highlights' | 'specs' | 'reviews'>('highlights');
   const [showBuyModal, setShowBuyModal] = useState<boolean>(false);
   const [orderSuccess, setOrderSuccess] = useState<boolean>(false);
   const [formData, setFormData] = useState({ name: '', phone: '', address: '', paymentMethod: 'cod' });
 
-  const handleBuyNow = () => {
-    addToCart(liveProduct, quantity, { silent: true });
+  const handleBuyNow = async () => {
+    if (isOutOfStock) {
+      toast.error('This option is currently out of stock');
+      return;
+    }
+    if (storefrontVariants.length > 0 && !selectedVariantKey) {
+      toast.error('Please choose an option before buying.');
+      return;
+    }
+    const added = await addToCart(liveProduct, quantity, { silent: true });
+    if (!added) {
+      toast.error('Could not add the selected option to cart. Please try again.');
+      return;
+    }
     if (onGoToCheckout) {
       onGoToCheckout();
     } else {
@@ -293,8 +319,42 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     };
   }, []);
 
-  // Compute live price details directly from the API backend
-  const selectedVariant = backendDetail?.variants?.[0];
+  const storefrontVariants: StorefrontVariant[] = Array.isArray(backendDetail?.variants)
+    ? backendDetail.variants
+    : [];
+  const storefrontVariantKey = storefrontVariants.map((variant) => storefrontVariantId(variant)).join('|');
+
+  useEffect(() => {
+    setSelectedVariantId('');
+    setQuantity(1);
+  }, [product.id, product.slug]);
+
+  useEffect(() => {
+    const variants: StorefrontVariant[] = Array.isArray(backendDetail?.variants) ? backendDetail.variants : [];
+    if (variants.length === 0) return;
+    const stillAvailable = variants.some((variant) => storefrontVariantId(variant) === selectedVariantId);
+    if (stillAvailable) return;
+    const preferred = variants.find((variant) => !isStorefrontVariantOutOfStock(variant)) || variants[0];
+    setSelectedVariantId(storefrontVariantId(preferred));
+  }, [backendDetail, storefrontVariantKey, selectedVariantId]);
+
+  const selectedVariantIndex = Math.max(
+    0,
+    storefrontVariants.findIndex((variant) => storefrontVariantId(variant) === selectedVariantId)
+  );
+  const selectedVariant = storefrontVariants[selectedVariantIndex] || storefrontVariants[0];
+  const selectedVariantKey = storefrontVariantId(selectedVariant);
+  const selectedVariantName = storefrontVariantLabel(
+    selectedVariant,
+    selectedVariantIndex,
+    backendDetail?.attributes
+  );
+  const selectedVariantIsPrimary = selectedVariantIndex === 0;
+  const displayTitle = storefrontVariantDisplayTitle(
+    selectedVariant,
+    backendDetail?.title || product.title,
+    selectedVariantIsPrimary
+  ) || product.title;
 
   const currentPrice = Number(
     selectedVariant?.finalPrice ??
@@ -323,21 +383,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const appliedDiscount = appliedCoupon ? appliedCoupon.discountAmount : 0;
   const payablePrice = Math.max(1, currentPrice - appliedDiscount);
 
-  // Compute product-specific rating & reviews count so each product has its own realistic rating
-  const { effectiveRating, effectiveReviewsCount } = useMemo(() => {
-    const rInfo = getDeterministicRating(product.id || product.title);
-    const rawR = typeof backendDetail?.rating === 'number' && backendDetail.rating > 0
-      ? backendDetail.rating 
-      : (typeof backendDetail?.rating?.value === 'number' && backendDetail.rating.value > 0
-          ? backendDetail.rating.value 
-          : (typeof product.rating === 'number' && product.rating > 0 ? product.rating : rInfo.rating));
-
-    const rawC = Number(backendDetail?.rating?.count || product.reviews);
-    return {
-      effectiveRating: Number(rawR.toFixed(1)),
-      effectiveReviewsCount: rawC > 0 ? rawC : rInfo.reviews,
-    };
-  }, [backendDetail, product]);
+  const reviewProductId = String(backendDetail?._id || backendDetail?.id || (product as any)._id || product.id || '');
+  const { data: reviewBundle } = useProductReviews(reviewProductId);
+  const reviewSummary = reviewBundle?.summary;
+  const effectiveReviewsCount = Number(reviewSummary?.reviewCount ?? reviewSummary?.count ?? 0);
+  const effectiveRating = effectiveReviewsCount > 0
+    ? Number(reviewSummary?.averageRating ?? reviewSummary?.average ?? 0).toFixed(1)
+    : '0.0';
 
   // Live product code & SKU from the API
   const productCode =
@@ -354,7 +406,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     '';
 
   // Live Highlights / Features coming from the API
-  const apiDescription = (backendDetail?.description || (product as any)?.description || '').trim();
+  const apiDescription = storefrontVariantDisplayDescription(
+    selectedVariant,
+    backendDetail?.description || (product as any)?.description || '',
+    selectedVariantIsPrimary
+  );
 
   const apiHighlights: string[] = useMemo(() => {
     const raw =
@@ -381,92 +437,49 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     return [];
   }, [backendDetail, product]);
 
-  // Live Specifications list coming strictly from the API
+  // Customer specifications show the selected option's package measurements.
   const specsList = useMemo(() => {
     const list: Array<{ label: string; value: string }> = [];
+    const productShipping = backendDetail?.shipping;
+    const weightKg = storefrontShippingWeightKg(selectedVariant, productShipping);
+    const dims = storefrontShippingDimensions(selectedVariant, productShipping);
+    const volumetricKg = storefrontVolumetricWeightKg(selectedVariant, productShipping);
 
-    const brand = backendDetail?.brand || (product as any)?.brand;
-    if (brand && brand !== 'Generic' && brand !== 'Unknown') {
-      list.push({ label: 'Brand', value: brand });
-    } else if (brand) {
-      list.push({ label: 'Brand', value: brand });
+    if (weightKg != null) {
+      list.push({ label: 'Weight', value: formatStorefrontKg(weightKg) });
     }
-
-    const category = backendDetail?.category?.name || product.category;
-    if (category) {
-      list.push({ label: 'Category', value: category });
+    if (dims) {
+      list.push({ label: 'Length', value: formatStorefrontCm(dims.length) });
+      list.push({ label: 'Width', value: formatStorefrontCm(dims.width) });
+      list.push({ label: 'Height', value: formatStorefrontCm(dims.height) });
     }
-
-    if (productCode) {
-      list.push({ label: 'Product Code', value: String(productCode) });
-    }
-
-    if (sku) {
-      list.push({ label: 'SKU', value: String(sku) });
-    }
-
-    if (backendDetail?.hsnCode) {
-      list.push({ label: 'HSN Code', value: String(backendDetail.hsnCode) });
-    }
-
-    if (backendDetail?.gstRate != null) {
-      list.push({ label: 'GST Rate', value: `${backendDetail.gstRate}%` });
-    }
-
-    if (backendDetail?.shipping?.weight) {
-      list.push({ label: 'Weight', value: `${backendDetail.shipping.weight} kg` });
-    }
-
-    if (backendDetail?.shipping?.dimensions) {
-      const d = backendDetail.shipping.dimensions;
-      if (d && (d.length || d.width || d.height)) {
-        list.push({
-          label: 'Dimensions (L x W x H)',
-          value: `${d.length || 0} x ${d.width || 0} x ${d.height || 0} cm`,
-        });
-      }
-    }
-
-    if (backendDetail?.warranty) {
-      list.push({ label: 'Warranty', value: String(backendDetail.warranty) });
-    }
-
-    if (backendDetail?.countryOfOrigin || backendDetail?.origin) {
-      list.push({ label: 'Country of Origin', value: String(backendDetail.countryOfOrigin || backendDetail.origin) });
-    }
-
-    // Process custom attributes / specifications from API
-    const rawAttrs = backendDetail?.attributes || selectedVariant?.attributes || (backendDetail as any)?.specifications;
-    if (Array.isArray(rawAttrs)) {
-      rawAttrs.forEach((attr: any) => {
-        const k = attr?.key || attr?.name || attr?.label;
-        const v = attr?.value;
-        if (k && v) {
-          list.push({ label: String(k), value: String(v) });
-        }
-      });
-    } else if (rawAttrs && typeof rawAttrs === 'object') {
-      Object.entries(rawAttrs).forEach(([k, v]) => {
-        if (v != null && typeof v !== 'object') {
-          list.push({ label: k, value: String(v) });
-        }
-      });
+    if (volumetricKg != null) {
+      list.push({ label: 'Volumetric Weight', value: formatStorefrontKg(volumetricKg) });
     }
 
     return list;
-  }, [backendDetail, product, selectedVariant, productCode, sku]);
+  }, [backendDetail, selectedVariant]);
 
-  const stockQuantity = selectedVariant?.inventory?.quantity ?? backendDetail?.inventory?.quantity ?? backendDetail?.stock;
-  const isOutOfStock = stockQuantity === 0 || product.inStock === false || (selectedVariant && selectedVariant.isActive === false);
+  const stockQuantity = storefrontVariantStock(selectedVariant) ?? backendDetail?.inventory?.quantity ?? backendDetail?.stock;
+  const isOutOfStock = selectedVariant
+    ? isStorefrontVariantOutOfStock(selectedVariant)
+    : stockQuantity === 0 || product.inStock === false;
 
-  const liveProduct: ProductItem = {
+  const selectedVariantImage = storefrontProductImage(backendDetail || product, selectedVariant) || (isPlaceholderProductImage(product.image) ? '' : product.image);
+
+  const liveProduct: ProductItem & { variantId?: string; variantLabel?: string } = {
     ...product,
+    title: displayTitle,
     currentPrice: payablePrice,
     originalPrice,
     discountPercentage,
+    image: selectedVariantImage,
     id: backendDetail?._id || backendDetail?.id || product.id,
     slug: backendDetail?.slug || product.slug,
     inStock: !isOutOfStock,
+    variantId: selectedVariantKey || undefined,
+    variantLabel: storefrontVariants.length > 1 ? selectedVariantName : undefined,
+    productCode: productCode || undefined,
   };
 
   const handleApplyCoupon = async (codeToApply?: string) => {
@@ -577,15 +590,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           setBackendDetail(detail);
           setIsInactiveProduct(false);
 
-          // Collect all real images from backend variants and images array
+          // Collect product-level images first. Variant photos are applied when an option is selected.
           const collectedImgs: string[] = [];
           if (Array.isArray(detail.variants)) {
             for (const v of detail.variants) {
-              if (Array.isArray(v.images)) {
-                for (const im of v.images) {
-                  const u = typeof im === 'string' ? im : im?.url;
-                  if (u && !collectedImgs.includes(u)) collectedImgs.push(u);
-                }
+              for (const u of storefrontVariantImages(v)) {
+                if (u && !collectedImgs.includes(u)) collectedImgs.push(u);
               }
             }
           }
@@ -731,7 +741,48 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   // Fetch logged-in user's existing review for this specific product via GET /api/product-reviews/mine/:productId
 
 
+  useEffect(() => {
+    setQuantity(1);
+    const variants: StorefrontVariant[] = Array.isArray(backendDetail?.variants) ? backendDetail.variants : [];
+    if (variants.length === 0) return;
+    const activeVariant =
+      variants.find((variant) => storefrontVariantId(variant) === selectedVariantKey) || variants[0];
+    const variantImages = storefrontVariantImages(activeVariant);
+    if (variantImages.length > 0) {
+      setProductImages(variantImages);
+      setSelectedImage(variantImages[0]);
+      return;
+    }
+    const fallbackImages: string[] = [];
+    for (const variant of variants) {
+      for (const url of storefrontVariantImages(variant)) {
+        if (url && !fallbackImages.includes(url)) fallbackImages.push(url);
+      }
+    }
+    if (Array.isArray(backendDetail?.images)) {
+      for (const image of backendDetail.images) {
+        const url = typeof image === 'string' ? image : image?.url;
+        if (url && !fallbackImages.includes(url)) fallbackImages.push(url);
+      }
+    }
+    if (backendDetail?.cardImage?.url && !fallbackImages.includes(backendDetail.cardImage.url)) {
+      fallbackImages.push(backendDetail.cardImage.url);
+    }
+    if (fallbackImages.length > 0) {
+      setProductImages(fallbackImages);
+      setSelectedImage(fallbackImages[0]);
+    }
+  }, [selectedVariantKey, backendDetail]);
+
   const handleAddToCart = () => {
+    if (isOutOfStock) {
+      toast.error('This option is currently out of stock');
+      return;
+    }
+    if (storefrontVariants.length > 0 && !selectedVariantKey) {
+      toast.error('Please choose an option before adding to cart.');
+      return;
+    }
     addToCart(liveProduct, quantity);
     setIsAddedToCart(true);
     setTimeout(() => {
@@ -741,11 +792,12 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
   const handleToggleWishlist = async () => {
     const slug = product.slug || product.title?.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const nextState = toggleWishlistItem(product.id, slug);
+    const wishlistProductId = String(backendDetail?._id || product.id);
+    const nextState = toggleWishlistItem(wishlistProductId, slug, selectedVariantKey || undefined);
     setIsWishlisted(nextState);
-    const prodTitle = product.title && product.title.length > 32 
-      ? `${product.title.slice(0, 32)}...` 
-      : (product.title || 'Product');
+    const prodTitle = displayTitle && displayTitle.length > 32 
+      ? `${displayTitle.slice(0, 32)}...` 
+      : (displayTitle || 'Product');
     if (nextState) {
       toast.success(`${prodTitle} added to wishlist!`, {
         id: `wishlist-${product.id}`,
@@ -874,7 +926,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             )}
             <span className="text-slate-300">/</span>
             <span className="text-slate-800 font-semibold truncate max-w-[260px] md:max-w-md">
-              {product.title}
+              {displayTitle}
             </span>
           </nav>
         </div>
@@ -901,12 +953,16 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               onMouseMove={handleMouseMove}
               className="bg-white rounded-2xl p-6 sm:p-12 border border-slate-200/80 shadow-xs flex items-center justify-center aspect-square relative overflow-hidden group cursor-crosshair"
             >
-              <img
-                key={selectedImage}
-                src={selectedImage}
-                alt={product.title}
-                className="max-h-full max-w-full object-contain transition-all duration-300 animate-fadeIn pointer-events-none select-none"
-              />
+              {selectedImage && !isPlaceholderProductImage(selectedImage) ? (
+                <img
+                  key={selectedImage}
+                  src={selectedImage}
+                  alt={displayTitle}
+                  className="max-h-full max-w-full object-contain transition-all duration-300 animate-fadeIn pointer-events-none select-none"
+                />
+              ) : (
+                <StorefrontProductImage src="" alt={displayTitle} className="w-full h-full" />
+              )}
 
               {/* Lens Box following cursor on hover */}
               {isZooming && (
@@ -1013,7 +1069,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
               {/* Product Title */}
               <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900 leading-tight tracking-tight">
-                {product.title}
+                {displayTitle}
               </h1>
 
               {/* SKU & Product Code Chips from API */}
@@ -1033,6 +1089,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     SKU: {product.id && product.id.length < 12 ? product.id : 'PRD-' + (product.slug || '01').slice(0, 8)}
                   </span>
                 )}
+                {effectiveReviewsCount > 0 && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1047,14 +1104,64 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     {[...Array(5)].map((_, i) => (
                       <Star
                         key={i}
-                        className={`w-3.5 h-3.5 ${i < Math.floor(effectiveRating) ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`}
+                        className={`w-3.5 h-3.5 ${i < Math.round(Number(effectiveRating)) ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`}
                       />
                     ))}
                   </div>
                   <span className="font-bold text-slate-900">{effectiveRating}</span>
                   <span className="text-slate-400 font-normal">({effectiveReviewsCount} reviews)</span>
                 </button>
+                )}
               </div>
+
+              {storefrontVariants.length > 1 && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                      Choose option · {storefrontVariants.length}
+                    </p>
+                    <p className="text-xs font-semibold text-slate-700 truncate">{selectedVariantName}</p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
+                    {storefrontVariants.map((variant, index) => {
+                      const variantKey = storefrontVariantId(variant);
+                      const isSelected = variantKey === selectedVariantKey;
+                      const outOfStock = isStorefrontVariantOutOfStock(variant);
+                      const price = storefrontVariantPrice(variant);
+                      const label = storefrontVariantLabel(variant, index, backendDetail?.attributes);
+                      const code = String(variant.productCode || variant.sku || '').trim();
+                      return (
+                        <button
+                          key={variantKey || `variant-${index}`}
+                          type="button"
+                          onClick={() => setSelectedVariantId(variantKey)}
+                          aria-pressed={isSelected}
+                          className={`text-left rounded-xl border px-3.5 py-3 min-h-[5.5rem] transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'border-[#A44101] bg-orange-50/70 shadow-xs ring-1 ring-[#A44101]/20'
+                              : 'border-slate-200 bg-white hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-slate-900 truncate">
+                                {label}
+                              </p>
+                              <p className="text-[11px] font-mono text-slate-500 mt-0.5 truncate">
+                                {code || ' '}
+                              </p>
+                            </div>
+                            <p className="text-sm font-extrabold text-slate-900 shrink-0">₹{price}</p>
+                          </div>
+                          <p className={`text-[11px] font-semibold mt-2 ${outOfStock ? 'text-rose-600' : 'text-emerald-700'}`}>
+                            {outOfStock ? 'Out of stock' : 'In stock'}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Price Box Card from API */}
               <div className="rounded-xl border border-slate-200/80 p-4 sm:p-5 bg-white space-y-3">
@@ -1235,8 +1342,6 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     <span>
                       {isOutOfStock ? (
                         <span className="text-rose-600 font-bold">Currently Out of Stock</span>
-                      ) : typeof stockQuantity === 'number' && stockQuantity > 0 ? (
-                        <>Only <strong className="text-[#A44101]">{stockQuantity} Units</strong> Available</>
                       ) : (
                         <>In Stock • Ready for dispatch</>
                       )}
@@ -1360,13 +1465,18 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     const pid = String(liveProduct.id || product.id || '');
                     const fallbackPid = String(product.id || '');
                     const pslug = String(liveProduct.slug || product.slug || '');
-                    const matchedCart = cartItems.find(
-                      (c) =>
+                    const matchedCart = cartItems.find((c) => {
+                      const sameProduct =
                         String(c.id) === pid ||
                         String(c.id) === fallbackPid ||
                         (c.productId && (String(c.productId) === pid || String(c.productId) === fallbackPid)) ||
-                        (pslug && c.slug === pslug)
-                    );
+                        (pslug && c.slug === pslug) ||
+                        String(c.id).startsWith(`${pid}::`) ||
+                        String(c.id).startsWith(`${fallbackPid}::`);
+                      if (!sameProduct) return false;
+                      if (!selectedVariantKey || !c.variantId) return true;
+                      return String(c.variantId) === selectedVariantKey;
+                    });
                     const cartQty = matchedCart?.qty || 0;
                     if (matchedCart && cartQty > 0) {
                       return (
@@ -1476,7 +1586,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 activeTab === 'reviews' ? 'text-navy border-b-2 border-[#A44101]' : 'text-slate-400 hover:text-navy'
               }`}
             >
-              Customer Reviews ({effectiveReviewsCount})
+              {effectiveReviewsCount > 0 ? `Customer Reviews (${effectiveReviewsCount})` : 'Customer Reviews'}
             </button>
           </div>
 
@@ -1529,10 +1639,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           {activeTab === 'reviews' && (
             <div className="py-2">
               <ProductReviewsSection 
-                productId={String((product as any)._id || product.id)} 
-                productTitle={product.title} 
-                productRating={effectiveRating}
-                productReviewsCount={effectiveReviewsCount}
+                productId={reviewProductId} 
+                productTitle={displayTitle} 
               />
             </div>
           )}
@@ -1648,15 +1756,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                           </div>
                         )}
 
-                        <img
+                        <StorefrontProductImage
                           src={relProduct.image}
                           alt={relProduct.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          loading="lazy"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src =
-                              'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=600&q=80';
-                          }}
+                          className="w-full h-full"
+                          imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       </div>
 
@@ -1667,11 +1771,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                             <span className="font-extrabold text-[#A44101] uppercase tracking-wider text-[9px] sm:text-[10px]">
                               {relProduct.category}
                             </span>
+                            {relProduct.reviews > 0 && relProduct.rating > 0 && (
                             <div className="flex items-center gap-1 text-navy font-bold">
                               <Star className="w-3 h-3 fill-[#A44101] text-[#A44101]" />
                               <span>{relProduct.rating}</span>
                               <span className="text-slate-400 font-normal">({relProduct.reviews})</span>
                             </div>
+                            )}
                           </div>
 
                           <h3 className="text-xs sm:text-sm font-bold text-charcoal line-clamp-2 leading-snug group-hover:text-[#A44101] transition-colors">
@@ -1711,6 +1817,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                if (productNeedsOptionChoice(relProduct)) {
+                                  onSelectProduct(relProduct);
+                                  return;
+                                }
                                 addToCart(relProduct);
                                 setAddedRelatedIds((prev) => ({ ...prev, [relProduct.id]: true }));
                                 setTimeout(() => {
@@ -1732,7 +1842,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                               ) : (
                                 <>
                                   <ShoppingCart className="w-3.5 h-3.5 text-navy" />
-                                  <span className="text-navy font-bold">Cart</span>
+                                  <span className="text-navy font-bold">{productNeedsOptionChoice(relProduct) ? 'Options' : 'Cart'}</span>
                                 </>
                               )}
                             </button>
@@ -1741,6 +1851,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
+                                if (productNeedsOptionChoice(relProduct)) {
+                                  onSelectProduct(relProduct);
+                                  return;
+                                }
                                 addToCart(relProduct);
                                 if (onGoToCheckout) {
                                   onGoToCheckout();
@@ -2012,13 +2126,18 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 const pid = String(liveProduct.id || product.id || '');
                 const fallbackPid = String(product.id || '');
                 const pslug = String(liveProduct.slug || product.slug || '');
-                const matchedCart = cartItems.find(
-                  (c) =>
+                const matchedCart = cartItems.find((c) => {
+                  const sameProduct =
                     String(c.id) === pid ||
                     String(c.id) === fallbackPid ||
                     (c.productId && (String(c.productId) === pid || String(c.productId) === fallbackPid)) ||
-                    (pslug && c.slug === pslug)
-                );
+                    (pslug && c.slug === pslug) ||
+                    String(c.id).startsWith(`${pid}::`) ||
+                    String(c.id).startsWith(`${fallbackPid}::`);
+                  if (!sameProduct) return false;
+                  if (!selectedVariantKey || !c.variantId) return true;
+                  return String(c.variantId) === selectedVariantKey;
+                });
                 const cartQty = matchedCart?.qty || 0;
                 if (matchedCart && cartQty > 0) {
                   return (

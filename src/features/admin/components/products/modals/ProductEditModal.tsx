@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { 
@@ -11,7 +11,6 @@ import {
   ChevronDown,
   ChevronUp,
   Upload,
-  Tag,
   Layers,
   ArrowLeft,
   ArrowRight,
@@ -24,6 +23,21 @@ import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../../../../../store/hooks';
 import { updateProduct, addProduct, AdminProduct, ProductVariant } from '../../../../../store/adminProductsSlice';
 import { adminProductsApi, adminCategoriesApi } from '../../../../../api/adminIndex';
+import {
+  displayProductCode,
+  isValidProductCodeBase,
+  normalizeProductCodeInput,
+  productCodeBase,
+  seriesProductCode,
+} from '../../../productCode';
+import {
+  collectImageFiles,
+  imageUrlOf,
+  keptImageAssets,
+  realProductImageUrl,
+  sameImageUrls,
+  type ProductImageAsset,
+} from '../../../productImageUpload';
 import { 
   Select, 
   SelectContent, 
@@ -31,6 +45,26 @@ import {
   SelectTrigger, 
   SelectValue 
 } from '../../../../../components/ui/select';
+
+const filledAttributePairs = (attributes?: Array<{ key?: string; value?: string; name?: string }>) =>
+  (attributes || [])
+    .map((attr) => ({
+      key: String(attr.key || attr.name || '').trim(),
+      value: String(attr.value || '').trim(),
+    }))
+    .filter((attr) => attr.key && attr.value);
+
+const productAttributePairs = (product: any): Array<{ key: string; value: string }> => {
+  const rawAttrs = product?.attributes;
+  if (Array.isArray(rawAttrs)) return filledAttributePairs(rawAttrs);
+  if (rawAttrs && typeof rawAttrs === 'object') {
+    return filledAttributePairs(
+      Object.entries(rawAttrs).map(([key, value]) => ({ key, value: String(value ?? '') }))
+    );
+  }
+  if (Array.isArray(product?.specifications)) return filledAttributePairs(product.specifications);
+  return [];
+};
 
 interface ProductEditModalProps {
   product?: AdminProduct | null;
@@ -70,7 +104,9 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     isAddMode ? '' : ((product as any)?.name || (product as any)?.internalName || product?.title || '')
   );
   const [title, setTitle] = useState(isAddMode ? '' : (product?.title || ''));
-  const [sku, setSku] = useState(isAddMode ? '' : (product?.sku || ''));
+  const [sku, setSku] = useState(
+    isAddMode ? '' : productCodeBase(product?.productCode || product?.sku || '')
+  );
   const [brand, setBrand] = useState(isAddMode ? '' : (product?.brand || ''));
   const [category, setCategory] = useState(isAddMode ? '' : (product?.category || ''));
   const [subcategory, setSubcategory] = useState(isAddMode ? '' : (product?.subcategory || ''));
@@ -87,9 +123,16 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
   const [currentPrice, setCurrentPrice] = useState<number | ''>(isAddMode ? '' : (product?.currentPrice ?? ''));
   const [originalPrice, setOriginalPrice] = useState<number | ''>(isAddMode ? '' : (product?.originalPrice ?? ''));
   const [costPrice] = useState<number | ''>(isAddMode ? '' : (product?.costPrice || ''));
-  const [stock, setStock] = useState<number | ''>(isAddMode ? '' : (product?.stock ?? ''));
-  const [moq, setMoq] = useState<number | ''>(isAddMode ? '' : ((product as any)?.moq ?? (product as any)?.minimumOrderQuantity ?? ''));
-  const [lowStockThreshold, setLowStockThreshold] = useState<number | ''>(isAddMode ? '' : (product?.lowStockThreshold ?? ''));
+  const primaryVariant = !isAddMode ? product?.variants?.[0] : undefined;
+  const [stock, setStock] = useState<number | ''>(
+    isAddMode ? '' : (primaryVariant?.stock ?? product?.stock ?? '')
+  );
+  const [moq, setMoq] = useState<number | ''>(
+    isAddMode ? '' : (primaryVariant?.moq ?? (product as any)?.moq ?? (product as any)?.minimumOrderQuantity ?? '')
+  );
+  const [lowStockThreshold, setLowStockThreshold] = useState<number | ''>(
+    isAddMode ? '' : (primaryVariant?.lowStockAlert ?? product?.lowStockThreshold ?? '')
+  );
   const [hsnCode, setHsnCode] = useState(isAddMode ? '' : ((product as any)?.hsnCode || ''));
   const [gstRate, setGstRate] = useState<string>(() => {
     if (isAddMode) return '';
@@ -121,149 +164,268 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
   const [newCategoryName, setNewCategoryName] = useState('');
 
   // Images
-  const initialImage = (!isAddMode && product?.image && !product.image.includes('placeholder.png'))
-    ? product.image
-    : (!isAddMode && product?.gallery?.find((g) => g && !g.includes('placeholder.png')) ? product.gallery[0] : '');
+  const initialImage = !isAddMode
+    ? (realProductImageUrl(product?.image) || realProductImageUrl(product?.gallery?.find((g) => realProductImageUrl(g))) || '')
+    : '';
   const [image, setImage] = useState(initialImage);
   const [gallery, setGallery] = useState<string[]>(
-    isAddMode ? [] : (product?.gallery || []).filter((u) => u && !u.includes('placeholder.png'))
+    isAddMode ? [] : (product?.gallery || []).map((u) => realProductImageUrl(u)).filter(Boolean)
   );
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
 
-  // Specifications / Custom Attributes State
-  const parseInitialSpecs = (): Array<{ name: string; value: string }> => {
-    const rawAttrs = (product as any)?.attributes;
-    if (Array.isArray(rawAttrs)) {
-      return rawAttrs
-        .filter((a: any) => a.key || a.name)
-        .map((a: any) => ({
-          name: a.key || a.name || '',
-          value: a.value || ''
-        }));
-    }
-    if (rawAttrs && typeof rawAttrs === 'object') {
-      return Object.entries(rawAttrs).map(([name, value]) => ({
-        name,
-        value: String(value)
-      }));
-    }
-    if (Array.isArray((product as any)?.specifications)) {
-      return (product as any).specifications.map((s: any) => ({
-        name: s.name || s.key || '',
-        value: s.value || ''
-      }));
-    }
-    return [];
+  const readVariantNumber = (value: any): number | '' => {
+    if (value === '' || value === null || value === undefined) return '';
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : '';
   };
 
-  const [specs, setSpecs] = useState<Array<{ name: string; value: string }>>(parseInitialSpecs);
-  const [newSpecName, setNewSpecName] = useState('');
-  const [newSpecValue, setNewSpecValue] = useState('');
-
-  const handleAddSpec = () => {
-    if (!newSpecName.trim() || !newSpecValue.trim()) {
-      toast.error('Please enter specification name and value');
-      return;
-    }
-    const specName = newSpecName.trim();
-    const specValue = newSpecValue.trim();
-    setSpecs(prev => [...prev, { name: specName, value: specValue }]);
-
-    // Propagate the new key into existing variants with empty value if not present
-    setVariants(prev => prev.map(v => {
-      const existingAttrs = v.attributes || [];
-      const alreadyHasKey = existingAttrs.some(
-        a => a.key?.toLowerCase() === specName.toLowerCase()
-      );
-      if (alreadyHasKey) return v;
-      return {
-        ...v,
-        attributes: [...existingAttrs, { key: specName, value: '' }]
-      };
-    }));
-
-    setNewSpecName('');
-    setNewSpecValue('');
-    toast.success('Specification added');
-  };
-
-  const handleRemoveSpec = (idx: number) => {
-    setSpecs(prev => prev.filter((_, i) => i !== idx));
-  };
+  const mediaPhotos = (primaryImage: string, galleryUrls: string[]) =>
+    [primaryImage, ...galleryUrls].filter(Boolean).slice(0, 4);
 
   // Variants
   const parseInitialVariants = (): ProductVariant[] => {
     if (product?.variants && product.variants.length > 0) {
-      return product.variants.map((v: any, idx: number) => ({
-        id: v.id || v._id || `var-${Date.now()}-${idx}`,
-        name: v.name || v.title || `Variant ${idx + 1}`,
-        sku: v.sku || v.productCode || (idx === 0 ? (product.sku || '7898966-1') : `${product.sku || '7898966'}-${idx + 1}`),
-        titleOverride: v.titleOverride || (v.title && v.title !== product.title ? v.title : (idx === 0 ? (product.title || '') : '')),
-        description: v.description || (idx === 0 ? (product.description || '') : ''),
-        price: Number(v.price?.sale ?? v.price?.current ?? v.price ?? product.currentPrice ?? 21),
-        basePrice: Number(v.price?.base ?? v.basePrice ?? product.originalPrice ?? 122),
-        stock: Number(v.inventory?.quantity ?? v.stock ?? product.stock ?? 50),
-        lowStockAlert: Number(v.inventory?.lowStockThreshold ?? v.lowStockAlert ?? 15),
-        moq: Number(v.minimumOrderQuantity ?? v.moq ?? 1),
-        weight: Number(v.shipping?.weight ?? v.weight ?? 0.5),
-        dimensions: {
-          length: Number(v.shipping?.dimensions?.length ?? v.dimensions?.length ?? 30),
-          width: Number(v.shipping?.dimensions?.width ?? v.dimensions?.width ?? 20),
-          height: Number(v.shipping?.dimensions?.height ?? v.dimensions?.height ?? 10),
-        },
-        isActive: v.isActive !== false,
-        ecomVisibility: v.channelVisibility?.ecomm === 'active' || v.ecomVisibility !== false,
-        trackInventory: v.inventory?.trackInventory !== false && v.trackInventory !== false,
-        images: Array.isArray(v.images)
-          ? v.images.map((im: any) => typeof im === 'string' ? im : im.url).filter(Boolean).slice(0, 4)
-          : (idx === 0 && product.image ? [product.image] : []),
-        attributes: Array.isArray(v.attributes)
-          ? v.attributes.map((a: any) => ({
-              key: a.key || a.name || '',
-              value: a.value || ''
-            }))
-          : []
-      }));
+      return product.variants.map((v: any, idx: number) => {
+        const productCode = displayProductCode(v) || seriesProductCode(product.productCode || product.sku, idx + 1);
+        const sale = readVariantNumber(v.price?.sale ?? v.price?.current ?? v.price);
+        const base = readVariantNumber(v.price?.base ?? v.basePrice);
+        const images = Array.isArray(v.images)
+          ? v.images.map((im: any) => imageUrlOf(im)).filter(Boolean).slice(0, 4)
+          : [];
+        return {
+          id: v.id || v._id || `var-${idx + 1}`,
+          name: v.name || v.title || `Variant ${idx + 1}`,
+          sku: productCode,
+          productCode,
+          titleOverride: v.titleOverride || (v.title && v.title !== product.title ? v.title : ''),
+          description: v.description || (idx === 0 ? (product.description || '') : ''),
+          price: (sale === '' ? (product.currentPrice ?? '') : sale) as any,
+          basePrice: (base === '' ? (product.originalPrice ?? '') : base) as any,
+          stock: (readVariantNumber(v.inventory?.quantity ?? v.stock) === '' ? 0 : readVariantNumber(v.inventory?.quantity ?? v.stock)) as any,
+          lowStockAlert: (readVariantNumber(v.inventory?.lowStockThreshold ?? v.lowStockAlert) === '' ? (product.lowStockThreshold ?? '') : readVariantNumber(v.inventory?.lowStockThreshold ?? v.lowStockAlert)) as any,
+          moq: (readVariantNumber(v.minimumOrderQuantity ?? v.moq) === '' ? 1 : readVariantNumber(v.minimumOrderQuantity ?? v.moq)) as any,
+          weight: readVariantNumber(v.shipping?.weight ?? v.weight ?? (product as any)?.shipping?.weight) as any,
+          dimensions: {
+            length: readVariantNumber(v.shipping?.dimensions?.length ?? v.dimensions?.length ?? (product as any)?.shipping?.dimensions?.length) as any,
+            width: readVariantNumber(v.shipping?.dimensions?.width ?? v.dimensions?.width ?? (product as any)?.shipping?.dimensions?.width) as any,
+            height: readVariantNumber(v.shipping?.dimensions?.height ?? v.dimensions?.height ?? (product as any)?.shipping?.dimensions?.height) as any,
+          },
+          isActive: v.isActive !== false,
+          ecomVisibility: v.channelVisibility?.ecomm === 'active' || v.ecomVisibility !== false,
+          trackInventory: v.inventory?.trackInventory !== false && v.trackInventory !== false,
+          images: images.length > 0 ? images : (idx === 0 ? mediaPhotos(product.image || '', product.gallery || []) : []),
+          attributes: Array.isArray(v.attributes)
+            ? v.attributes.map((a: any) => ({
+                key: a.key || a.name || '',
+                value: a.value || ''
+              }))
+            : []
+        };
+      }).map((variant, idx, list) => {
+        if (idx !== 0) return variant;
+        const own = filledAttributePairs(variant.attributes);
+        if (own.length > 0) return { ...variant, attributes: own };
+        const fromProduct = productAttributePairs(product);
+        if (fromProduct.length > 0) return { ...variant, attributes: fromProduct };
+        const siblingKeys = Array.from(new Set(
+          list.flatMap((entry) => (entry.attributes || []).map((attr: { key?: string }) => String(attr.key || '').trim()).filter(Boolean))
+        ));
+        return {
+          ...variant,
+          attributes: siblingKeys.map((key) => ({ key, value: '' })),
+        };
+      });
     }
 
+    const fallbackCode = isAddMode ? '' : seriesProductCode(product?.productCode || product?.sku || '', 1);
     return [
       {
         id: `var-1`,
         name: 'Variant 1',
-        sku: isAddMode ? '' : (product?.sku || sku || ''),
-        titleOverride: isAddMode ? '' : (product?.title || title || ''),
-        description: isAddMode ? '' : (product?.description || description || ''),
+        sku: fallbackCode,
+        productCode: fallbackCode,
+        titleOverride: '',
+        description: isAddMode ? '' : (product?.description || ''),
         price: (isAddMode || product?.currentPrice === undefined) ? ('' as any) : Number(product.currentPrice),
         basePrice: (isAddMode || product?.originalPrice === undefined) ? ('' as any) : Number(product.originalPrice),
         stock: (isAddMode || product?.stock === undefined) ? ('' as any) : Number(product.stock),
         lowStockAlert: (isAddMode || product?.lowStockThreshold === undefined) ? ('' as any) : Number(product.lowStockThreshold),
-        moq: isAddMode ? ('' as any) : 1,
-        weight: isAddMode ? ('' as any) : 0.5,
-        dimensions: isAddMode ? { length: '' as any, width: '' as any, height: '' as any } : { length: 30, width: 20, height: 10 },
+        moq: isAddMode ? ('' as any) : Number((product as any)?.moq || 1),
+        weight: isAddMode ? ('' as any) : readVariantNumber((product as any)?.shipping?.weight) as any,
+        dimensions: isAddMode
+          ? { length: '' as any, width: '' as any, height: '' as any }
+          : {
+              length: readVariantNumber((product as any)?.shipping?.dimensions?.length) as any,
+              width: readVariantNumber((product as any)?.shipping?.dimensions?.width) as any,
+              height: readVariantNumber((product as any)?.shipping?.dimensions?.height) as any,
+            },
         isActive: true,
         ecomVisibility: true,
         trackInventory: true,
-        images: product?.image ? [product.image] : [],
-        attributes: []
+        images: mediaPhotos(product?.image || '', product?.gallery || []),
+        attributes: isAddMode ? [] : productAttributePairs(product)
       }
     ];
   };
 
-  const [variants, setVariants] = useState<ProductVariant[]>(parseInitialVariants);
-
-  const [expandedVariantIds, setExpandedVariantIds] = useState<{ [id: string]: boolean }>({
-    'var-1': true
+  const [isSaving, setIsSaving] = useState(false);
+  const primaryFieldOverrides = useRef<Record<string, boolean>>({});
+  const originalVariantCodes = useRef<string[]>(
+    (product?.variants || []).map((variant) => displayProductCode(variant)).filter(Boolean)
+  );
+  const originalCodeByVariantId = useRef<Record<string, string>>(
+    Object.fromEntries(
+      (product?.variants || [])
+        .map((variant) => [String(variant.id), displayProductCode(variant)])
+        .filter((entry) => entry[1])
+    )
+  );
+  const originalImageAssetsByVariantId = useRef<Record<string, ProductImageAsset[]>>(
+    Object.fromEntries(
+      (product?.variants || []).map((variant) => [
+        String(variant.id),
+        (variant.imageAssets && variant.imageAssets.length > 0
+          ? variant.imageAssets
+          : (variant.images || []).map((image, order) => ({ url: imageUrlOf(image), order }))
+        ).filter((asset) => asset.url),
+      ])
+    )
+  );
+  const originalGalleryAssets = useRef<ProductImageAsset[]>(
+    (product?.galleryAssets && product.galleryAssets.length > 0
+      ? product.galleryAssets
+      : (product?.gallery || []).map((url, order) => ({ url, order }))
+    ).filter((asset) => asset.url)
+  );
+  const initialVariantImageUrls = useRef<Record<string, string[]>>({});
+  const [variants, setVariants] = useState<ProductVariant[]>(() => {
+    const initial = parseInitialVariants();
+    initialVariantImageUrls.current = Object.fromEntries(
+      initial.map((variant) => [String(variant.id), (variant.images || []).map((image) => imageUrlOf(image)).filter(Boolean)])
+    );
+    return initial;
   });
+
+  const [expandedVariantIds, setExpandedVariantIds] = useState<{ [id: string]: boolean }>({});
 
   const toggleVariantExpand = (id: string) => {
     setExpandedVariantIds(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const expandVariant = (id: string) => {
+    setExpandedVariantIds(prev => ({ ...prev, [id]: true }));
+  };
+
   const updateVariantField = (idx: number, updates: Partial<ProductVariant>) => {
+    if (idx === 0) {
+      Object.keys(updates).forEach((key) => {
+        primaryFieldOverrides.current[key] = true;
+      });
+    }
     setVariants(prev => {
       const copy = [...prev];
       copy[idx] = { ...copy[idx], ...updates };
+      if (updates.sku !== undefined) {
+        copy[idx].productCode = updates.sku;
+      }
       return copy;
+    });
+    if (idx === 0 && variants.length === 1) {
+      if (updates.price !== undefined) setCurrentPrice(updates.price as any);
+      if (updates.basePrice !== undefined) setOriginalPrice(updates.basePrice as any);
+      if (updates.stock !== undefined) setStock(updates.stock as any);
+      if (updates.moq !== undefined) setMoq(updates.moq as any);
+      if (updates.lowStockAlert !== undefined) setLowStockThreshold(updates.lowStockAlert as any);
+      if (updates.weight !== undefined) setDeadWeight(updates.weight as any);
+      if (updates.dimensions?.length !== undefined) setLength(updates.dimensions.length as any);
+      if (updates.dimensions?.width !== undefined) setWidth(updates.dimensions.width as any);
+      if (updates.dimensions?.height !== undefined) setHeight(updates.dimensions.height as any);
+    }
+  };
+
+  useEffect(() => {
+    setVariants((prev) => {
+      if (prev.length === 0) return prev;
+      const syncPrimaryFromDefaults = isAddMode || prev.length === 1;
+      let changed = false;
+      const next = prev.map((variant, idx) => {
+        const copy = { ...variant, dimensions: { ...(variant.dimensions || {}) } };
+        const apply = (key: string, value: any) => {
+          if (idx === 0 && primaryFieldOverrides.current[key]) return;
+          if (idx > 0 && !isAddMode) return;
+          if (JSON.stringify((copy as any)[key]) === JSON.stringify(value)) return;
+          (copy as any)[key] = value;
+          changed = true;
+        };
+
+        if (isAddMode) {
+          const nextCode = sku.trim() ? seriesProductCode(sku, idx + 1) : '';
+          if (!(idx === 0 && primaryFieldOverrides.current.sku)) {
+            if (copy.sku !== nextCode) {
+              copy.sku = nextCode;
+              copy.productCode = nextCode;
+              changed = true;
+            }
+          }
+        }
+
+        if (idx === 0 && syncPrimaryFromDefaults) {
+          apply('price', currentPrice);
+          apply('basePrice', originalPrice);
+          apply('stock', stock);
+          apply('moq', moq);
+          apply('lowStockAlert', lowStockThreshold);
+          apply('weight', deadWeight);
+          apply('description', description);
+          if (!primaryFieldOverrides.current.dimensions) {
+            const nextDims = { length, width, height };
+            if (JSON.stringify(copy.dimensions) !== JSON.stringify(nextDims)) {
+              copy.dimensions = nextDims as any;
+              changed = true;
+            }
+          }
+          if (isAddMode && !primaryFieldOverrides.current.images) {
+            const nextImages = mediaPhotos(image, gallery);
+            if (JSON.stringify(copy.images || []) !== JSON.stringify(nextImages)) {
+              copy.images = nextImages;
+              changed = true;
+            }
+          }
+        }
+        return copy;
+      });
+      return changed ? next : prev;
+    });
+  }, [
+    isAddMode,
+    sku,
+    currentPrice,
+    originalPrice,
+    stock,
+    moq,
+    lowStockThreshold,
+    deadWeight,
+    length,
+    width,
+    height,
+    description,
+    image,
+    gallery,
+  ]);
+
+  const syncAttributeKeyAcrossVariants = (
+    list: ProductVariant[],
+    key: string,
+    sourceIdx: number
+  ): ProductVariant[] => {
+    const normalized = key.trim();
+    if (!normalized) return list;
+    return list.map((variant, idx) => {
+      if (idx === sourceIdx) return variant;
+      const attrs = variant.attributes ? [...variant.attributes] : [];
+      const alreadyHasKey = attrs.some((attr) => attr.key?.trim().toLowerCase() === normalized.toLowerCase());
+      if (alreadyHasKey) return variant;
+      return { ...variant, attributes: [...attrs, { key: normalized, value: '' }] };
     });
   };
 
@@ -283,7 +445,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
       const attrs = [...(copy[varIdx].attributes || [])];
       attrs[attrIdx] = { ...attrs[attrIdx], [field]: val };
       copy[varIdx] = { ...copy[varIdx], attributes: attrs };
-      return copy;
+      return field === 'key' ? syncAttributeKeyAcrossVariants(copy, val, varIdx) : copy;
     });
   };
 
@@ -308,6 +470,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     reader.onload = () => {
       const base64Url = reader.result as string;
       if (base64Url) {
+        if (varIdx === 0) primaryFieldOverrides.current.images = true;
         setVariants(prev => {
           const copy = [...prev];
           const imgs = copy[varIdx].images ? [...(copy[varIdx].images as any[])] : [];
@@ -377,6 +540,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
   };
 
   const handleRemoveVariantPhoto = (varIdx: number, photoIdx: number) => {
+    if (varIdx === 0) primaryFieldOverrides.current.images = true;
     setVariants(prev => {
       const copy = [...prev];
       const imgs = (copy[varIdx].images as any[] || []).filter((_, i) => i !== photoIdx);
@@ -477,20 +641,19 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     const baseSku = sku.trim();
     const newId = `var-${Date.now()}`;
 
-    // Collect all unique specification and variant attribute keys configured so far
     const inheritedKeys = Array.from(
-      new Set([
-        ...specs.map(s => s.name?.trim()).filter(Boolean),
-        ...variants.flatMap(v => (v.attributes || []).map(a => a.key?.trim()).filter(Boolean))
-      ])
+      new Set(
+        variants.flatMap(v => (v.attributes || []).map(a => a.key?.trim()).filter(Boolean))
+      )
     );
 
     const newVar: ProductVariant = {
       id: newId,
       name: `Variant ${newIdx}`,
-      sku: baseSku ? `${baseSku}-${newIdx}` : '',
+      sku: baseSku ? seriesProductCode(baseSku, newIdx) : '',
+      productCode: baseSku ? seriesProductCode(baseSku, newIdx) : '',
       titleOverride: '',
-      description: '',
+      description: description.trim(),
       price: currentPrice !== '' ? Number(currentPrice) : ('' as any),
       basePrice: originalPrice !== '' ? Number(originalPrice) : ('' as any),
       stock: stock !== '' ? Number(stock) : ('' as any),
@@ -505,10 +668,11 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
       isActive: true,
       ecomVisibility: true,
       trackInventory: trackInventory,
-      images: [],
+      images: mediaPhotos(image, gallery),
       // Pre-fill only the keys with blank values for the new variant
       attributes: inheritedKeys.map(key => ({ key, value: '' }))
     };
+    initialVariantImageUrls.current[newId] = (newVar.images || []).map((image) => imageUrlOf(image)).filter(Boolean);
     setVariants(prev => [...prev, newVar]);
     setExpandedVariantIds(prev => ({ ...prev, [newId]: true }));
   };
@@ -517,9 +681,10 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     setVariants(prev => {
       const copy = [...prev];
       const attrs = copy[varIdx].attributes ? [...copy[varIdx].attributes!] : [];
-      attrs.push({ key: attrName, value: '' });
+      const alreadyHasKey = attrs.some((attr) => attr.key?.trim().toLowerCase() === attrName.toLowerCase());
+      if (!alreadyHasKey) attrs.push({ key: attrName, value: '' });
       copy[varIdx] = { ...copy[varIdx], attributes: attrs };
-      return copy;
+      return syncAttributeKeyAcrossVariants(copy, attrName, varIdx);
     });
   };
 
@@ -555,14 +720,100 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
     setGallery(gallery.filter((_, i) => i !== idx));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const resolvePricePair = (saleValue: any, baseValue: any, label: string) => {
+    const base = Number(baseValue);
+    const sale = saleValue === '' || saleValue === null || saleValue === undefined ? null : Number(saleValue);
+    if (!Number.isFinite(base) || base <= 0) {
+      throw new Error(`${label}: MRP must be greater than 0`);
+    }
+    if (sale !== null && (!Number.isFinite(sale) || sale <= 0)) {
+      throw new Error(`${label}: sale price must be greater than 0`);
+    }
+    if (sale !== null && sale > base) {
+      throw new Error(`${label}: sale price cannot be higher than MRP`);
+    }
+    return {
+      base,
+      sale: sale !== null && sale < base ? sale : null,
+    };
+  };
+
+  const resolveSavedProductCode = (variant: ProductVariant, idx: number, baseCode: string) => {
+    const expected = seriesProductCode(baseCode, idx + 1);
+    const current = normalizeProductCodeInput(variant.productCode || variant.sku);
+    if (isAddMode) return expected;
+    return current || expected;
+  };
+
+  const syncVariantImages = async (
+    slug: string,
+    productCode: string,
+    variantId: string,
+    images: Array<string | ProductImageAsset>,
+    forceUploadNew: boolean
+  ) => {
+    const currentUrls = images.map((image) => imageUrlOf(image)).filter(Boolean);
+    const initialUrls = initialVariantImageUrls.current[variantId] || [];
+    if (!forceUploadNew && sameImageUrls(currentUrls, initialUrls)) return;
+
+    const originalAssets = [
+      ...(originalImageAssetsByVariantId.current[variantId] || []),
+      ...originalGalleryAssets.current,
+    ];
+    const { kept, missingPublicId } = keptImageAssets(currentUrls, originalAssets);
+    const { files, failedUrls } = await collectImageFiles(currentUrls, forceUploadNew ? [] : kept, productCode);
+
+    if (failedUrls.length > 0) {
+      throw new Error(`Could not upload ${failedUrls.length} photo(s) for ${productCode}`);
+    }
+    if (!forceUploadNew && missingPublicId && kept.length > 0) {
+      throw new Error(`Could not keep the existing photos for ${productCode} because image IDs are missing`);
+    }
+    if (files.length === 0 && currentUrls.length === 0 && (forceUploadNew || initialUrls.length === 0)) {
+      return;
+    }
+    if (!forceUploadNew && kept.length === 0 && files.length === 0 && currentUrls.length === 0 && initialUrls.length === 0) {
+      return;
+    }
+
+    const form = new FormData();
+    form.append('productCode', productCode);
+    form.append('existingImages', JSON.stringify(kept.map((asset, order) => ({
+      url: asset.url,
+      publicId: asset.publicId,
+      altText: asset.altText,
+      order,
+    }))));
+    files.forEach((file) => form.append('variantImages', file));
+    await adminProductsApi.update(slug, form);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
+
     const finalTitle = title.trim() || internalName.trim();
     const finalName = internalName.trim() || title.trim();
+    const codeBase = productCodeBase(sku);
 
     if (!finalTitle) {
       toast.error('Please enter a product title');
       document.getElementById('sec-general')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (!description.trim()) {
+      toast.error('Please enter a product description');
+      document.getElementById('sec-general')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (!isValidProductCodeBase(codeBase)) {
+      toast.error('Enter a product code using letters and numbers, for example 9990');
+      document.getElementById('sec-general')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (!(Number(deadWeight) > 0) || !(Number(length) > 0) || !(Number(width) > 0) || !(Number(height) > 0)) {
+      toast.error('Enter package weight and dimensions greater than 0');
+      document.getElementById('sec-logistics')?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
 
@@ -571,73 +822,117 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
       : 0;
 
     const finalShipping = {
-      weight: Number(deadWeight) || 1,
+      weight: Number(deadWeight),
       dimensions: {
-        length: Number(length) || 1,
-        width: Number(width) || 1,
-        height: Number(height) || 1
+        length: Number(length),
+        width: Number(width),
+        height: Number(height)
       }
     };
 
     const numericTaxRate = extractTaxRateNumber(gstRate);
 
-    const payloadVariants = variants.map((v: any, idx: number) => {
-      const variantImages = (v.images && v.images.length > 0 ? v.images : [image, ...gallery])
-        .filter(Boolean)
-        .slice(0, 4)
-        .map((imgObj: any, orderIdx: number) => ({
-          url: typeof imgObj === 'string' ? imgObj : imgObj.url,
-          altText: v.titleOverride || finalTitle,
-          order: orderIdx
-        }));
+    let payloadVariants: any[] = [];
+    try {
+      payloadVariants = variants.map((v: any, idx: number) => {
+        const productCode = resolveSavedProductCode(v, idx, codeBase);
+        let prices;
+        try {
+          prices = resolvePricePair(v.price || currentPrice, v.basePrice || originalPrice, `Variant ${idx + 1}`);
+        } catch (priceErr) {
+          expandVariant(String(v.id));
+          throw priceErr;
+        }
+        const variantImages = (v.images && v.images.length > 0 ? v.images : [image, ...gallery])
+          .filter(Boolean)
+          .slice(0, 4)
+          .map((imgObj: any, orderIdx: number) => ({
+            url: typeof imgObj === 'string' ? imgObj : imgObj.url,
+            altText: v.titleOverride || finalTitle,
+            order: orderIdx
+          }));
 
-      return {
-        ...v,
-        sku: v.sku?.trim() || `${sku.trim()}-${idx + 1}`,
-        productCode: v.sku?.trim() || `${sku.trim()}-${idx + 1}`,
-        title: v.titleOverride?.trim() || (idx === 0 ? finalTitle : `${finalTitle} - Variant ${idx + 1}`),
-        description: v.description?.trim() || description.trim(),
-        price: {
-          base: Number(v.basePrice || originalPrice),
-          sale: Number(v.price || currentPrice),
-          current: Number(v.price || currentPrice)
-        },
-        inventory: {
-          quantity: Number(v.stock ?? stock),
-          lowStockThreshold: Number(v.lowStockAlert ?? lowStockThreshold ?? 10),
-          trackInventory: v.trackInventory !== false
-        },
-        channelVisibility: {
-          ecomm: ((status as string) === 'Inactive' || v.ecomVisibility === false) ? 'draft' : 'active',
-          wholesale: 'active'
-        },
-        minimumOrderQuantity: Number(v.moq) || 1,
-        taxRate: numericTaxRate,
-        gstRate: numericTaxRate,
-        tax: numericTaxRate,
-        shipping: {
-          weight: Number(v.weight) || finalShipping.weight,
-          dimensions: {
-            length: Number(v.dimensions?.length) || finalShipping.dimensions.length,
-            width: Number(v.dimensions?.width) || finalShipping.dimensions.width,
-            height: Number(v.dimensions?.height) || finalShipping.dimensions.height
-          }
-        },
-        isActive: ((status as string) !== 'Inactive' && v.isActive !== false),
-        attributes: (v.attributes || []).filter((a: any) => a.key?.trim() && a.value?.trim()),
-        images: variantImages
-      };
-    });
+        return {
+          productCode,
+          title: v.titleOverride?.trim() || (idx === 0 ? finalTitle : `${finalTitle} - Variant ${idx + 1}`),
+          description: v.description?.trim() || description.trim(),
+          price: prices,
+          inventory: {
+            quantity: Number(v.stock ?? stock) || 0,
+            lowStockThreshold: Number(v.lowStockAlert ?? lowStockThreshold ?? 10),
+            trackInventory: v.trackInventory !== false
+          },
+          channelVisibility: {
+            ecomm: ((status as string) === 'Inactive' || v.ecomVisibility === false) ? 'draft' : 'active',
+            wholesale: 'draft'
+          },
+          minimumOrderQuantity: Number(v.moq) || 1,
+          taxRate: numericTaxRate,
+          gstRate: numericTaxRate,
+          shipping: {
+            weight: Number(v.weight) || finalShipping.weight,
+            dimensions: {
+              length: Number(v.dimensions?.length) || finalShipping.dimensions.length,
+              width: Number(v.dimensions?.width) || finalShipping.dimensions.width,
+              height: Number(v.dimensions?.height) || finalShipping.dimensions.height
+            }
+          },
+          isActive: ((status as string) !== 'Inactive' && v.isActive !== false),
+          attributes: (v.attributes || []).filter((a: any) => a.key?.trim() && a.value?.trim()),
+          images: variantImages
+        };
+      });
+    } catch (priceErr: any) {
+      toast.error(priceErr?.message || 'Check variant prices');
+      document.getElementById('sec-variants')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
 
-    const attributesPayload = specs.map(s => ({ key: s.name.trim(), value: s.value.trim() }));
+    const filledByVariant = variants.map((variant) => filledAttributePairs(variant.attributes));
+    const optionKeys = Array.from(new Set(filledByVariant.flatMap((attrs) => attrs.map((attr) => attr.key.toLowerCase()))));
+    if (variants.length > 1 || optionKeys.length > 0) {
+      for (let idx = 0; idx < variants.length; idx += 1) {
+        const filled = filledByVariant[idx];
+        const missingKey = optionKeys.find((key) => !filled.some((attr) => attr.key.toLowerCase() === key));
+        if ((variants.length > 1 && filled.length === 0) || missingKey) {
+          expandVariant(String(variants[idx].id));
+          toast.error(
+            idx === 0
+              ? 'Set the primary variant options first, for example Color: Green'
+              : `Variant ${idx + 1} needs the same option names as the primary variant`
+          );
+          document.getElementById('sec-variants')?.scrollIntoView({ behavior: 'smooth' });
+          return;
+        }
+      }
+    }
+
+    const attributeSignatures = new Map<string, number>();
+    for (let idx = 0; idx < variants.length; idx += 1) {
+      const signature = filledByVariant[idx]
+        .map((attr) => `${attr.key.toLowerCase()}=${attr.value.toLowerCase()}`)
+        .sort()
+        .join('|');
+      if (!signature) continue;
+      if (attributeSignatures.has(signature)) {
+        expandVariant(String(variants[idx].id));
+        toast.error(`Variant ${idx + 1} repeats the same options as Variant ${(attributeSignatures.get(signature) || 0) + 1}`);
+        document.getElementById('sec-variants')?.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+      attributeSignatures.set(signature, idx);
+    }
+
+    const primaryAttributes = filledByVariant[0] || [];
+    const attributesPayload = primaryAttributes.map((attr) => ({ key: attr.key, value: attr.value }));
     const attributesObj: Record<string, string> = {};
-    specs.forEach(s => {
-      if (s.name.trim()) attributesObj[s.name.trim()] = s.value.trim();
+    primaryAttributes.forEach((attr) => {
+      attributesObj[attr.key] = attr.value;
     });
+    const primarySpecs = primaryAttributes.map((attr) => ({ name: attr.key, value: attr.value }));
 
     const backendStatus = (status as string) === 'Inactive' || status === 'Draft' ? 'draft' : (status === 'Archived' ? 'archived' : 'active');
 
-    // Resolve Category MongoDB ObjectId for backend Mongoose model
     const matchedCategory = categories.find(
       (c) => c.name.toLowerCase() === category.trim().toLowerCase() || c.id === category.trim()
     );
@@ -648,116 +943,145 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
       typeof (product as any)?.category === 'object' ? ((product as any)?.category?._id || (product as any)?.category?.id) : undefined,
       category,
       product?.category,
-      categories[0]?.id
     ];
 
     const backendCategoryId = rawIdCandidates.find(
       (id) => typeof id === 'string' && /^[0-9a-fA-F]{24}$/.test(id)
-    ) || matchedCategory?.id || categories[0]?.id || category;
+    );
 
-    const displayCategoryName = matchedCategory?.name || category || 'General';
-
-    if (isAddMode) {
-      const newProdId = `prod-${Date.now()}`;
-      (async () => {
-        try {
-          await adminProductsApi.create({
-            title: finalTitle,
-            name: finalName,
-            description: description.trim(),
-            status: backendStatus,
-            channelStatus: {
-              ecomm: backendStatus,
-              wholesale: 'active'
-            },
-            brand: brand.trim(),
-            category: backendCategoryId,
-            subcategory,
-            image: image.trim(),
-            cardImage: { url: image.trim() },
-            images: [image.trim(), ...gallery].filter(Boolean).map((u, i) => ({ url: u, order: i })),
-            attributes: attributesPayload,
-            specifications: specs,
-            shipping: finalShipping,
-            isFragile,
-            isFeatured,
-            hsnCode: hsnCode.trim(),
-            taxRate: numericTaxRate,
-            gstRate: numericTaxRate,
-            tax: numericTaxRate,
-            trackInventory,
-            price: {
-              base: Number(originalPrice),
-              sale: Number(currentPrice),
-              current: Number(currentPrice)
-            },
-            inventory: {
-              quantity: Number(stock),
-              lowStockThreshold: Number(lowStockThreshold),
-              trackInventory
-            },
-            variants: payloadVariants
-          });
-        } catch (apiErr: any) {
-          console.warn('Backend create returned error, sync may be local:', apiErr);
-          toast.error(apiErr?.message || 'Failed to sync product to server');
-        }
-      })();
-
-      dispatch(addProduct({
-        id: newProdId,
-        sku: sku.trim(),
-        title: finalTitle,
-        brand: brand.trim(),
-        category: displayCategoryName,
-        categoryId: backendCategoryId,
-        subcategory,
-        description: description.trim(),
-        status,
-        tag: tag.trim(),
-        currentPrice: Number(currentPrice),
-        originalPrice: Number(originalPrice),
-        costPrice: Number(costPrice),
-        discountPercentage: calculatedDiscount,
-        stock: Number(stock),
-        lowStockThreshold: Number(lowStockThreshold),
-        hsnCode: hsnCode.trim(),
-        gstRate: numericTaxRate,
-        taxRate: numericTaxRate,
-        trackInventory,
-        binLocation: binLocation.trim(),
-        image: image.trim() || (gallery.length > 0 ? gallery[0] : (variants[0]?.images?.[0] ? (typeof variants[0].images[0] === 'string' ? variants[0].images[0] : (variants[0].images[0] as any).url) : '')) || '/images/products/placeholder.svg',
-        gallery,
-        variants,
-        attributes: attributesObj,
-        specifications: specs,
-        shipping: finalShipping,
-        isFragile,
-        isFeatured,
-        rating: 4.8,
-        reviews: 0,
-        dateAdded: new Date().toISOString()
-      }));
-
-      toast.success('Product created successfully!');
-      onSuccess?.();
-      onClose();
+    if (!backendCategoryId) {
+      toast.error('Please select a category');
+      document.getElementById('sec-general')?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
 
-    // Edit Mode
-    (async () => {
-      const primaryTarget = product?.slug || (product as any)?._id || product?.id || product?.sku || sku;
-      const fallbackTarget = (product as any)?._id || product?.id;
+    const displayCategoryName = matchedCategory?.name || category || 'General';
+    const primaryCode = payloadVariants[0]?.productCode || seriesProductCode(codeBase, 1);
+    const localVariants = variants.map((variant, idx) => ({
+      ...variant,
+      sku: payloadVariants[idx].productCode,
+      productCode: payloadVariants[idx].productCode,
+    }));
 
-      const updateData = {
+    setIsSaving(true);
+    try {
+      if (isAddMode) {
+        const created = await adminProductsApi.create({
+          title: finalTitle,
+          name: finalName,
+          description: description.trim(),
+          status: backendStatus,
+          channelStatus: {
+            ecomm: backendStatus,
+            wholesale: 'draft'
+          },
+          brand: brand.trim(),
+          category: backendCategoryId,
+          subcategory,
+          image: image.trim(),
+          cardImage: { url: image.trim() },
+          images: [image.trim(), ...gallery].filter(Boolean).map((u, i) => ({ url: u, order: i })),
+          attributes: attributesPayload,
+          specifications: primarySpecs,
+          shipping: finalShipping,
+          isFragile,
+          isFeatured,
+          hsnCode: hsnCode.trim(),
+          taxRate: numericTaxRate,
+          gstRate: numericTaxRate,
+          trackInventory,
+          variants: payloadVariants
+        });
+
+        const createdProduct = created?.product || created;
+        const createdSlug = createdProduct?.slug;
+        if (!createdSlug) {
+          throw new Error('Product was created, but the catalog slug is missing');
+        }
+
+        const followUpWarnings: string[] = [];
+        for (let idx = 0; idx < localVariants.length; idx += 1) {
+          const variantPayload = payloadVariants[idx];
+          try {
+            await adminProductsApi.update(createdSlug, {
+              productCode: variantPayload.productCode,
+              minimumOrderQuantity: variantPayload.minimumOrderQuantity,
+              inventory: variantPayload.inventory,
+            });
+            const imagesToSave = (localVariants[idx].images && localVariants[idx].images!.length > 0)
+              ? localVariants[idx].images!
+              : (idx === 0 ? mediaPhotos(image, gallery) : []);
+            await syncVariantImages(
+              createdSlug,
+              variantPayload.productCode,
+              String(localVariants[idx].id),
+              imagesToSave,
+              true
+            );
+          } catch (followUpErr: any) {
+            followUpWarnings.push(followUpErr?.message || `Could not finish saving variant ${variantPayload.productCode}`);
+          }
+        }
+
+        dispatch(addProduct({
+          id: createdProduct?._id || createdProduct?.id || `prod-${Date.now()}`,
+          sku: primaryCode,
+          productCode: primaryCode,
+          slug: createdProduct?.slug,
+          title: finalTitle,
+          brand: brand.trim(),
+          category: displayCategoryName,
+          categoryId: backendCategoryId,
+          subcategory,
+          description: description.trim(),
+          status,
+          tag: tag.trim(),
+          currentPrice: Number(currentPrice || originalPrice),
+          originalPrice: Number(originalPrice),
+          costPrice: Number(costPrice),
+          discountPercentage: calculatedDiscount,
+          stock: localVariants.reduce((sum, variant) => sum + (Number(variant.stock) || 0), 0),
+          lowStockThreshold: Number(lowStockThreshold),
+          hsnCode: hsnCode.trim(),
+          gstRate: numericTaxRate,
+          taxRate: numericTaxRate,
+          trackInventory,
+          binLocation: binLocation.trim(),
+          image: realProductImageUrl(image.trim() || gallery[0] || ''),
+          gallery,
+          variants: localVariants,
+          attributes: attributesObj,
+          specifications: primarySpecs,
+          shipping: finalShipping,
+          isFragile,
+          isFeatured,
+          rating: 4.8,
+          reviews: 0,
+          dateAdded: new Date().toISOString()
+        }));
+
+        if (followUpWarnings.length > 0) {
+          toast.error(`Product created, but some details did not save: ${followUpWarnings[0]}`);
+        } else {
+          toast.success('Product created successfully!');
+        }
+        onSuccess?.();
+        onClose();
+        return;
+      }
+
+      const primaryTarget = product?.slug || (product as any)?._id || product?.id;
+      if (!primaryTarget) {
+        throw new Error('Product slug is missing, so this product cannot be saved');
+      }
+
+      const updated = await adminProductsApi.update(primaryTarget, {
         title: finalTitle,
         name: finalName,
         description: description.trim(),
         status: backendStatus,
         channelStatus: {
-          ecomm: backendStatus,
-          wholesale: 'active'
+          ecomm: backendStatus
         },
         brand: brand.trim(),
         category: backendCategoryId,
@@ -766,82 +1090,116 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
         cardImage: { url: image.trim() },
         images: [image.trim(), ...gallery].filter(Boolean).map((u, i) => ({ url: u, order: i })),
         attributes: attributesPayload,
-        specifications: specs,
+        specifications: primarySpecs,
         shipping: finalShipping,
         isFragile,
         isFeatured,
         hsnCode: hsnCode.trim(),
         taxRate: numericTaxRate,
         gstRate: numericTaxRate,
-        tax: numericTaxRate,
         trackInventory,
-        price: {
-          base: Number(originalPrice),
-          sale: Number(currentPrice),
-          current: Number(currentPrice)
-        },
-        inventory: {
-          quantity: Number(stock),
-          lowStockThreshold: Number(lowStockThreshold),
-          trackInventory
-        },
-        variants: payloadVariants
-      };
+      });
 
-      try {
-        await adminProductsApi.update(primaryTarget, updateData);
-      } catch (apiErr: any) {
-        if (fallbackTarget && fallbackTarget !== primaryTarget) {
-          try {
-            await adminProductsApi.update(fallbackTarget, updateData);
-          } catch (retryErr: any) {
-            console.warn('Backend update failed:', retryErr);
-          }
+      const nextSlug = updated?.product?.slug || updated?.slug || product?.slug || primaryTarget;
+      const remainingOriginalCodes = new Set<string>();
+
+      for (let idx = 0; idx < localVariants.length; idx += 1) {
+        const variantPayload = payloadVariants[idx];
+        const originalCode = originalCodeByVariantId.current[String(localVariants[idx].id)];
+        if (originalCode) {
+          remainingOriginalCodes.add(originalCode);
+          await adminProductsApi.update(nextSlug, {
+            productCode: originalCode,
+            ...(variantPayload.productCode !== originalCode ? { newProductCode: variantPayload.productCode } : {}),
+            price: variantPayload.price,
+            inventory: variantPayload.inventory,
+            minimumOrderQuantity: variantPayload.minimumOrderQuantity,
+            ...(idx === 0 ? {} : { shipping: variantPayload.shipping, variantTitle: variantPayload.title, variantDescription: variantPayload.description }),
+            attributes: variantPayload.attributes,
+            isActive: variantPayload.isActive,
+          });
+          const savedCode = variantPayload.productCode || originalCode;
+          await syncVariantImages(
+            nextSlug,
+            savedCode,
+            String(localVariants[idx].id),
+            localVariants[idx].images || [],
+            false
+          );
         } else {
-          console.warn('Backend update returned error, sync is local:', apiErr);
+          await adminProductsApi.addVariant(nextSlug, {
+            productCode: variantPayload.productCode,
+            price: variantPayload.price,
+            inventory: variantPayload.inventory,
+            minimumOrderQuantity: variantPayload.minimumOrderQuantity,
+            shipping: variantPayload.shipping,
+            attributes: variantPayload.attributes,
+            title: variantPayload.title,
+            description: variantPayload.description,
+            isActive: variantPayload.isActive,
+          });
+          await syncVariantImages(
+            nextSlug,
+            variantPayload.productCode,
+            String(localVariants[idx].id),
+            localVariants[idx].images || [],
+            true
+          );
         }
       }
-    })();
 
-    if (product) {
-      dispatch(updateProduct({
-        id: product.id,
-        updates: {
-          title: finalTitle,
-          sku: sku.trim(),
-          brand: brand.trim(),
-          category: displayCategoryName,
-          categoryId: backendCategoryId,
-          subcategory,
-          description: description.trim(),
-          status,
-          tag: tag.trim(),
-          currentPrice: Number(currentPrice),
-          originalPrice: Number(originalPrice),
-          costPrice: Number(costPrice),
-          discountPercentage: calculatedDiscount,
-          stock: Number(stock),
-          lowStockThreshold: Number(lowStockThreshold),
-          hsnCode: hsnCode.trim(),
-          gstRate: numericTaxRate,
-          taxRate: numericTaxRate,
-          trackInventory,
-          binLocation: binLocation.trim(),
-          image: image.trim(),
-          gallery,
-          variants,
-          attributes: attributesObj,
-          specifications: specs,
-          shipping: finalShipping,
-          isFragile,
-          isFeatured
+      for (const originalCode of originalVariantCodes.current) {
+        if (!remainingOriginalCodes.has(originalCode)) {
+          await adminProductsApi.deleteVariant(nextSlug, originalCode);
         }
-      }));
-    }
+      }
 
-    toast.success('Product updated successfully!');
-    onSuccess?.();
-    onClose();
+      if (product) {
+        dispatch(updateProduct({
+          id: product.id,
+          updates: {
+            title: finalTitle,
+            sku: primaryCode,
+            productCode: primaryCode,
+            slug: nextSlug,
+            brand: brand.trim(),
+            category: displayCategoryName,
+            categoryId: backendCategoryId,
+            subcategory,
+            description: description.trim(),
+            status,
+            tag: tag.trim(),
+            currentPrice: Number(currentPrice || originalPrice),
+            originalPrice: Number(originalPrice),
+            costPrice: Number(costPrice),
+            discountPercentage: calculatedDiscount,
+            stock: localVariants.reduce((sum, variant) => sum + (Number(variant.stock) || 0), 0),
+            lowStockThreshold: Number(lowStockThreshold),
+            hsnCode: hsnCode.trim(),
+            gstRate: numericTaxRate,
+            taxRate: numericTaxRate,
+            trackInventory,
+            binLocation: binLocation.trim(),
+            image: image.trim(),
+            gallery,
+            variants: localVariants,
+            attributes: attributesObj,
+            specifications: primarySpecs,
+            shipping: finalShipping,
+            isFragile,
+            isFeatured
+          }
+        }));
+      }
+
+      toast.success('Product updated successfully!');
+      onSuccess?.();
+      onClose();
+    } catch (apiErr: any) {
+      toast.error(apiErr?.message || 'Could not save this product');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return createPortal(
@@ -867,10 +1225,10 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
-                {isAddMode ? 'Add New Product' : `Edit Product: ${product?.title}`}
+                {isAddMode ? 'Add New Product' : `Edit Product: ${(product as any)?.name || product?.title}`}
               </h2>
               <p className="text-xs text-slate-500 font-mono">
-                {isAddMode ? 'Configure catalog details, pricing & media' : `SKU: ${product?.sku} • ID: ${product?.id}`}
+                {isAddMode ? 'Fill product defaults first. Variant 1 copies them automatically.' : `Product code: ${product?.productCode || product?.sku} • ID: ${product?.id}`}
               </p>
             </div>
           </div>
@@ -912,18 +1270,10 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
           <span className="text-slate-300">•</span>
           <button
             type="button"
-            onClick={() => document.getElementById('sec-specifications')?.scrollIntoView({ block: 'nearest' })}
-            className="px-2.5 py-1 rounded-lg text-slate-600 hover:text-[#A44101] hover:bg-white font-bold transition-colors cursor-pointer"
-          >
-            4. Specs ({specs.length})
-          </button>
-          <span className="text-slate-300">•</span>
-          <button
-            type="button"
             onClick={() => document.getElementById('sec-images')?.scrollIntoView({ block: 'nearest' })}
             className="px-2.5 py-1 rounded-lg text-slate-600 hover:text-[#A44101] hover:bg-white font-bold transition-colors cursor-pointer"
           >
-            5. Media ({(image ? 1 : 0) + gallery.length})
+            4. Media ({(image ? 1 : 0) + gallery.length})
           </button>
           <span className="text-slate-300">•</span>
           <button
@@ -931,7 +1281,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
             onClick={() => document.getElementById('sec-variants')?.scrollIntoView({ block: 'nearest' })}
             className="px-2.5 py-1 rounded-lg text-slate-600 hover:text-[#A44101] hover:bg-white font-bold transition-colors cursor-pointer"
           >
-            6. Variants ({variants.length})
+            5. Variants ({variants.length})
           </button>
         </div>
 
@@ -977,7 +1327,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
               </div>
             </div>
 
-            {/* Row 2: Category (+ Add), Brand / Maker, SKU / Code */}
+            {/* Row 2: Category (+ Add), Brand / Maker, Product code */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -1065,15 +1415,18 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                  SKU / Code
+                  Product code
                 </label>
                 <input
                   type="text"
                   value={sku}
-                  onChange={(e) => setSku(e.target.value)}
-                  placeholder="SKU-398-1"
+                  onChange={(e) => setSku(e.target.value.toUpperCase())}
+                  placeholder="9990"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-mono text-slate-800 focus:outline-none focus:border-[#A44101] focus:ring-1 focus:ring-[#A44101] transition-all"
                 />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {sku.trim() ? `Primary variant: ${seriesProductCode(sku, 1)}` : 'Letters and numbers only. Primary variant becomes CODE-1.'}
+                </p>
               </div>
             </div>
 
@@ -1407,93 +1760,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
           </div>
 
           {/* 4. SPECIFICATIONS & CUSTOM ATTRIBUTES SECTION - EXACT MATCH TO REFERENCE DESIGN */}
-          <div id="sec-specifications" className="modal-section bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                  <Tag className="w-4 h-4" />
-                </div>
-                <h3 className="text-base font-bold text-slate-900">
-                  4. Specifications &amp; Custom Attributes
-                </h3>
-              </div>
-              <span className="text-xs text-slate-400 font-medium">
-                {specs.length} attribute(s) configured
-              </span>
-            </div>
-
-            <div className="space-y-4">
-              <div className="border border-slate-200/80 rounded-2xl p-4 sm:p-5 bg-slate-50/40 space-y-3">
-                <h4 className="text-xs font-bold text-slate-800">
-                  Add Specification
-                </h4>
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <input
-                    type="text"
-                    value={newSpecName}
-                    onChange={(e) => setNewSpecName(e.target.value)}
-                    placeholder="Name (e.g. Plating / Occasion)"
-                    className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-purple-600 focus:ring-1 focus:ring-purple-600/20"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddSpec();
-                      }
-                    }}
-                  />
-                  <input
-                    type="text"
-                    value={newSpecValue}
-                    onChange={(e) => setNewSpecValue(e.target.value)}
-                    placeholder="Value (e.g. 18K Gold PVD)"
-                    className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-purple-600 focus:ring-1 focus:ring-purple-600/20"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddSpec();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddSpec}
-                    className="px-5 py-2.5 bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 active:scale-98"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Configured specifications list */}
-              {specs.length > 0 && (
-                <div className="border border-slate-200/80 rounded-xl overflow-hidden divide-y divide-slate-100 bg-white">
-                  {specs.map((s, idx) => (
-                    <div key={idx} className="p-3 sm:px-4 flex items-center justify-between gap-3 text-xs hover:bg-slate-50/50 transition-colors">
-                      <div className="flex items-center gap-4 min-w-0 flex-1">
-                        <span className="w-1/3 sm:w-1/4 font-bold text-slate-800 truncate" title={s.name}>
-                          {s.name}
-                        </span>
-                        <span className="text-slate-600 truncate flex-1" title={s.value}>
-                          {s.value}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveSpec(idx)}
-                        className="p-1.5 text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
-                        title="Remove specification"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 5. MEDIA & PRODUCT GALLERY */}
+          {/* 4. MEDIA & PRODUCT GALLERY */}
           <div id="sec-images" className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1501,7 +1768,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                   <ImageIcon className="w-4 h-4" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900">
-                  5. Media &amp; Product Gallery
+                  4. Media &amp; Product Gallery
                 </h3>
               </div>
               <span className="text-xs text-slate-400 font-medium">
@@ -1668,7 +1935,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
             </div>
           </div>
 
-          {/* 6. PRODUCT VARIANTS */}
+          {/* 5. PRODUCT VARIANTS */}
           <div id="sec-variants" className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1676,7 +1943,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                   <Layers className="w-4 h-4" />
                 </div>
                 <h3 className="text-base font-bold text-slate-900">
-                  6. Product Variants ({variants.length})
+                  5. Product Variants ({variants.length})
                 </h3>
               </div>
               <button
@@ -1691,7 +1958,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
 
             <div className="space-y-4">
               {variants.map((v, idx) => {
-                const isExpanded = expandedVariantIds[v.id] ?? (idx === 0);
+                const isExpanded = Boolean(expandedVariantIds[v.id]);
                 const isPrimary = idx === 0;
                 const attributesSummary = v.attributes && v.attributes.length > 0
                   ? v.attributes.map(a => `${a.key}: ${a.value}`).join(', ')
@@ -1774,13 +2041,13 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
                             <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                              Variant SKU / Product Code
+                              Variant product code
                             </label>
                             <input
                               type="text"
                               value={v.sku}
                               onChange={(e) => updateVariantField(idx, { sku: e.target.value })}
-                              placeholder="398-1"
+                              placeholder="9990-1"
                               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-mono font-medium text-slate-800 focus:outline-none focus:border-purple-600"
                             />
                           </div>
@@ -1793,7 +2060,7 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                               type="text"
                               value={v.titleOverride || ''}
                               onChange={(e) => updateVariantField(idx, { titleOverride: e.target.value })}
-                              placeholder="e.g. Pack of 2 / 200g Blue"
+                              placeholder="Leave blank to use the product title"
                               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-purple-600"
                             />
                           </div>
@@ -1807,7 +2074,9 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                                 Variant Attributes &amp; Options
                               </h4>
                               <p className="text-[11px] text-slate-500 mt-0.5">
-                                Edit any attribute key and value (e.g. Color: Gold, Size: Free, Weight: 250g)
+                                {idx === 0
+                                  ? 'Set the primary variant options here, for example Color: Green. Later variants use these same option names.'
+                                  : 'Use the same option names as the primary variant, with this variant’s own value.'}
                               </p>
                             </div>
                             {/* Preset Chips */}
@@ -1836,7 +2105,9 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
                           <div className="space-y-2 pt-1">
                             {(!v.attributes || v.attributes.length === 0) ? (
                               <p className="text-xs text-slate-400 italic py-1">
-                                No custom options configured. Click a button above like +Color or +Size to add.
+                                {idx === 0
+                                  ? 'No options yet. Add the primary option here, for example +Color.'
+                                  : 'No options yet. Add the same option names used on the primary variant.'}
                               </p>
                             ) : (
                               v.attributes.map((attr, attrIdx) => (
@@ -2100,7 +2371,9 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
         {/* Pinned Modal Footer */}
         <div className="px-6 py-4 bg-white border-t border-slate-200 flex items-center justify-between shrink-0">
           <span className="text-xs text-slate-400">
-            Changes will immediately synchronize to local database
+            {isAddMode
+              ? 'Save writes these changes to the catalog. Variant 1 follows the product defaults until you edit it.'
+              : 'Save writes these changes to the catalog. Existing variant prices and stock stay as stored.'}
           </span>
           <div className="flex items-center gap-2.5">
             <button
@@ -2113,10 +2386,11 @@ export const ProductEditModal: React.FC<ProductEditModalProps> = ({
             <button
               type="submit"
               form="product-edit-form"
-              className="px-5 py-2 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white text-xs font-black shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+              disabled={isSaving}
+              className="px-5 py-2 rounded-xl bg-[#A44101] hover:bg-[#8C3701] disabled:opacity-60 text-white text-xs font-black shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{isAddMode ? 'Create Product' : 'Save Changes'}</span>
+              <span>{isSaving ? 'Saving...' : (isAddMode ? 'Create Product' : 'Save Changes')}</span>
             </button>
           </div>
         </div>

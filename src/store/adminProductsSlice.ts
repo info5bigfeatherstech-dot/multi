@@ -10,6 +10,7 @@ export interface ProductVariant {
   id: string;
   name: string;
   sku: string;
+  productCode?: string;
   price: number;
   stock: number;
   color?: string;
@@ -28,7 +29,8 @@ export interface ProductVariant {
   trackInventory?: boolean;
   description?: string;
   lowStockAlert?: number;
-  images?: Array<string | { url: string; altText?: string; order?: number }>;
+  images?: Array<string | { url: string; publicId?: string; altText?: string; order?: number }>;
+  imageAssets?: Array<{ url: string; publicId?: string; altText?: string; order?: number }>;
   attributes?: ProductVariantAttribute[];
 }
 
@@ -66,6 +68,8 @@ export interface AdminCategory {
 export interface AdminProduct {
   id: string;
   sku: string;
+  productCode?: string;
+  name?: string;
   title: string;
   brand?: string;
   category: string;
@@ -78,9 +82,11 @@ export interface AdminProduct {
   discountPercentage: number;
   stock: number;
   lowStockThreshold: number;
+  moq?: number;
   binLocation?: string;
   image: string;
   gallery?: string[];
+  galleryAssets?: Array<{ url: string; publicId?: string; altText?: string; order?: number }>;
   rating: number;
   reviews: number;
   status: 'Active' | 'Inactive' | 'Draft' | 'Archived';
@@ -576,8 +582,8 @@ export const sanitizeProduct = (p: any): AdminProduct => {
   } else if (p.thumbnail) {
     image = typeof p.thumbnail === 'string' ? p.thumbnail : (p.thumbnail?.url || '');
   }
-  if (!image) {
-    image = 'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=600&q=80';
+  if (!image || image.includes('placeholder') || image.includes('photo-1584269600464-37b1b58a9fe7')) {
+    image = '';
   }
 
   return {
@@ -766,7 +772,7 @@ export const adminProductsSlice = createSlice({
         const log: InventoryLog = {
           id: `log-${Date.now()}`,
           productId: prod.id,
-          productTitle: prod.title,
+          productTitle: prod.name || prod.title,
           productSku: prod.sku,
           previousStock,
           adjustmentQty: action.payload.adjustmentQty,

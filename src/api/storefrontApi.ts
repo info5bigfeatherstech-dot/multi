@@ -327,6 +327,14 @@ export const storefrontProductsApi = {
       throw new Error(normalizeApiError(err));
     }
   },
+  getById: async (id: string) => {
+    try {
+      const res = await apiClient.get(`/products/detailed/${encodeURIComponent(id)}`);
+      return res.data?.product || res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
   getRelated: async (slug: string) => {
     try {
       const res = await apiClient.get(`/products/${encodeURIComponent(slug)}/related`);
@@ -647,11 +655,13 @@ export const storefrontWishlistApi = {
       throw new Error(normalizeApiError(err));
     }
   },
-  remove: async (slug: string) => {
+  remove: async (slug: string, variantId?: string) => {
     const cleanSlug = String(slug || '').trim();
     if (!cleanSlug) return null;
     try {
-      const res = await apiClient.delete(`/wishlist/remove/${encodeURIComponent(cleanSlug)}`);
+      const res = await apiClient.delete(`/wishlist/remove/${encodeURIComponent(cleanSlug)}`, {
+        params: variantId ? { variantId } : undefined,
+      });
       return res.data;
     } catch {
       return null;

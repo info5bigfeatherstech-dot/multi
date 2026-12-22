@@ -11,6 +11,7 @@ import {
   Sparkle
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { StorefrontProductImage } from './StorefrontProductImage';
 import { requireAuth, isAuthenticated } from '../utils/authGuard';
 
 interface CartDrawerProps {
@@ -147,13 +148,11 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onGoToCheckout }) => {
                         className="bg-white rounded-xl border border-slate-200/90 p-3 shadow-xs hover:border-slate-300 transition-colors flex gap-3 items-center"
                       >
                         {/* Thumbnail */}
-                        <img
-                          src={item.image || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80'}
+                        <StorefrontProductImage
+                          src={item.image}
                           alt={item.title}
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80';
-                          }}
-                          className="w-16 h-16 sm:w-18 sm:h-18 rounded-lg object-cover border border-slate-100 shrink-0 bg-slate-50"
+                          className="w-16 h-16 sm:w-18 sm:h-18 rounded-lg border border-slate-100 shrink-0 overflow-hidden"
+                          imgClassName="w-full h-full object-cover"
                         />
 
                         {/* Details */}
@@ -164,6 +163,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onGoToCheckout }) => {
                           <h4 className="text-xs sm:text-[13px] font-bold text-navy line-clamp-1 leading-snug">
                             {item.title}
                           </h4>
+                          {item.productCode && (
+                            <p className="text-[11px] font-mono text-slate-400 mt-0.5">{item.productCode}</p>
+                          )}
+                          {item.variantLabel && (
+                            <p className="text-[11px] text-slate-500 truncate mt-0.5">{item.variantLabel}</p>
+                          )}
 
                           {/* Price */}
                           <div className="flex items-baseline gap-2 mt-1">

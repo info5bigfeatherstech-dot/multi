@@ -2,12 +2,21 @@ import React, { createContext, useContext, useState, useEffect, useRef } from 'r
 import { toast } from 'react-hot-toast';
 import { storefrontCartApi } from '../api';
 import { isAuthenticated } from '../utils/authGuard';
+import {
+  cartLineId,
+  isPlaceholderProductImage,
+  isStorefrontPrimaryVariant,
+  storefrontProductImage,
+  storefrontVariantLabel,
+} from '../utils/storefrontVariants';
 
 export interface CartItem {
   id: string;
   cartItemId?: string;
   productId?: string;
   variantId?: string;
+  variantLabel?: string;
+  productCode?: string;
   slug?: string;
   title: string;
   price: number;
@@ -26,7 +35,62 @@ interface AddProductInput {
   originalPrice?: number;
   image: string;
   category?: string;
+  variantId?: string;
+  variantLabel?: string;
+  productCode?: string;
 }
+
+const sameCartLine = (
+  item: { id?: string; productId?: string; slug?: string; variantId?: string },
+  product: { id?: string; slug?: string; variantId?: string }
+) => {
+  const itemProduct = String(item.productId || item.id || '').split('::')[0];
+  const productId = String(product.id || '');
+  const sameProduct =
+    (productId && (itemProduct === productId || item.id === productId || item.productId === productId)) ||
+    Boolean(product.slug && item.slug && item.slug === product.slug);
+  if (!sameProduct) return false;
+  const itemVariant = String(item.variantId || '');
+  const nextVariant = String(product.variantId || '');
+  if (itemVariant && nextVariant) return itemVariant === nextVariant;
+  if (!itemVariant && !nextVariant) return true;
+  return false;
+};
+
+const mapApiCartItem = (i: any): CartItem | null => {
+  const prod = i.product || (typeof i.productId === 'object' ? i.productId : null) || {};
+  const cartItemId = String(i._id || '');
+  const productId = String(i.productId?._id || i.productId || prod._id || '');
+  const variants = Array.isArray(prod.variants) ? prod.variants : [];
+  const requestedVariantId = String(i.variantId?._id || i.variantId || i.variant?._id || '');
+  const variant =
+    variants.find((entry: any) => String(entry?._id || entry?.id) === requestedVariantId) ||
+    i.variant ||
+    variants[0] ||
+    {};
+  const variantId = String(requestedVariantId || variant._id || variant.id || '');
+  const slug = prod.slug || i.slug || '';
+  const id = cartLineId(productId || slug || cartItemId || String(i.id || ''), variantId);
+  if (!id) return null;
+  const variantTitle = String(variant.title || '').trim();
+  const title = variantTitle || prod.title || prod.name || i.title || 'Cart Item';
+  const price = i.price?.current ?? i.price?.base ?? (typeof i.price === 'number' ? i.price : 0);
+  const originalPrice = i.price?.base ?? (typeof i.originalPrice === 'number' ? i.originalPrice : price * 1.5);
+  const rawImage = extractCartItemImage(i) || storefrontProductImage(prod, variant) || '';
+  const image = isPlaceholderProductImage(rawImage) ? '' : rawImage;
+  const qty = i.quantity || i.qty || 1;
+  let category = prod.category?.name || prod.category || i.category || 'General';
+  if (typeof category === 'string' && /^[0-9a-fA-F]{24}$/.test(category)) {
+    category = 'Audio & Electronics';
+  }
+  const variantCode = String(variant.productCode || variant.sku || i.productCode || '').trim();
+  const variantLabel = storefrontVariantLabel(
+    variant,
+    isStorefrontPrimaryVariant(variant) ? 0 : 1,
+    prod.attributes
+  ) || i.variantLabel || '';
+  return { id, cartItemId, productId, variantId, variantLabel, productCode: variantCode || undefined, slug, title, price, originalPrice, image, qty, category };
+};
 
 interface CartContextType {
   cartItems: CartItem[];
@@ -34,7 +98,7 @@ interface CartContextType {
   openCart: () => void;
   closeCart: () => void;
   toggleCart: () => void;
-  addToCart: (product: AddProductInput, qty?: number, options?: { silent?: boolean }) => void;
+  addToCart: (product: AddProductInput, qty?: number, options?: { silent?: boolean }) => Promise<boolean>;
   removeFromCart: (id: string) => void;
   updateQty: (id: string, delta: number) => void;
   clearCart: () => void;
@@ -98,7 +162,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const saved = localStorage.getItem('apna_bharat_cart');
       if (saved) {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.map((item: CartItem) => ({
+          ...item,
+          image: isPlaceholderProductImage(item?.image) ? '' : item.image,
+        }));
       }
     } catch {
       // ignore
@@ -131,11 +200,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const guestRaw = localStorage.getItem('apna_bharat_guest_cart');
           if (guestRaw) {
             guestMergeDoneRef.current = true;
-            const guestList: Array<{ id: string; slug?: string; qty: number }> = JSON.parse(guestRaw);
+            const guestList: Array<{ id: string; slug?: string; qty: number; variantId?: string }> = JSON.parse(guestRaw);
             localStorage.removeItem('apna_bharat_guest_cart');
             for (const g of guestList) {
               if (g?.id) {
-                await storefrontCartApi.addItem(g.id, g.qty || 1, undefined, g.slug).catch(() => {});
+                await storefrontCartApi.addItem(g.id, g.qty || 1, g.variantId || undefined, g.slug).catch(() => {});
               }
             }
           }
@@ -150,25 +219,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       storefrontCartApi.getCart()
         .then((res) => {
           const rawItems = res?.cart?.items || res?.items || (Array.isArray(res) ? res : []);
-          const apiItems: CartItem[] = Array.isArray(rawItems) ? rawItems.map((i: any) => {
-            const prod = i.product || (typeof i.productId === 'object' ? i.productId : null) || {};
-            const variant = i.variant || {};
-            const cartItemId = String(i._id || '');
-            const productId = String(i.productId?._id || i.productId || prod._id || '');
-            const variantId = String(i.variantId?._id || i.variantId || variant._id || prod.variants?.[0]?._id || '');
-            const slug = prod.slug || i.slug || '';
-            const id = productId || slug || cartItemId || String(i.id || '');
-            const title = prod.title || prod.name || i.title || 'Cart Item';
-            const price = i.price?.current ?? i.price?.base ?? (typeof i.price === 'number' ? i.price : 0);
-            const originalPrice = i.price?.base ?? (typeof i.originalPrice === 'number' ? i.originalPrice : price * 1.5);
-            const image = extractCartItemImage(i) || prod.image || i.image || '';
-            const qty = i.quantity || i.qty || 1;
-            let category = prod.category?.name || prod.category || i.category || 'General';
-            if (typeof category === 'string' && /^[0-9a-fA-F]{24}$/.test(category)) {
-              category = 'Audio & Electronics';
-            }
-            return { id, cartItemId, productId, variantId, slug, title, price, originalPrice, image, qty, category };
-          }).filter((it) => it.id) : [];
+          const apiItems: CartItem[] = Array.isArray(rawItems)
+            ? rawItems.map(mapApiCartItem).filter((it): it is CartItem => Boolean(it))
+            : [];
 
           setCartItems(apiItems);
           try {
@@ -193,16 +246,16 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const closeCart = () => setIsCartOpen(false);
   const toggleCart = () => setIsCartOpen((prev) => !prev);
 
-  const addToCart = (product: AddProductInput, qty = 1, options?: { silent?: boolean }) => {
+  const addToCart = (product: AddProductInput, qty = 1, options?: { silent?: boolean }): Promise<boolean> => {
     // Prevent accidental double-add (rapid double-click / duplicate event firing)
     const now = Date.now();
-    const dedupeKey = product.slug || product.id;
+    const dedupeKey = `${product.slug || product.id}::${product.variantId || ''}`;
     if (
       lastAddRef.current &&
       lastAddRef.current.id === dedupeKey &&
       now - lastAddRef.current.time < 450
     ) {
-      return;
+      return Promise.resolve(true);
     }
     lastAddRef.current = { id: dedupeKey, time: now };
 
@@ -214,12 +267,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       category = 'Audio & Electronics';
     }
 
+    const lineId = cartLineId(product.id, product.variantId);
+
     setCartItems((prev) => {
-      const existing = prev.find((item) => 
-        item.id === product.id || 
-        (product.slug && item.slug === product.slug) ||
-        (item.title && product.title && item.title.trim().toLowerCase() === product.title.trim().toLowerCase())
-      );
+      const existing = prev.find((item) => sameCartLine(item, product));
       if (existing) {
         return prev.map((item) =>
           item.id === existing.id ? { ...item, qty: item.qty + qty } : item
@@ -228,61 +279,51 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return [
         ...prev,
         {
-          id: product.id,
+          id: lineId,
           productId: /^[0-9a-fA-F]{24}$/.test(product.id) ? product.id : undefined,
+          variantId: product.variantId,
+          variantLabel: product.variantLabel,
+          productCode: product.productCode,
           slug: product.slug,
           title: product.title,
           price: itemPrice,
           originalPrice: itemOriginalPrice,
-          image: product.image,
+          image: isPlaceholderProductImage(product.image) ? '' : product.image,
           qty,
           category,
         },
       ];
     });
 
+    let syncPromise: Promise<boolean> = Promise.resolve(true);
     if (isAuthenticated()) {
-      storefrontCartApi.addItem(product.id, qty, undefined, product.slug)
+      syncPromise = storefrontCartApi.addItem(product.id, qty, product.variantId || undefined, product.slug)
         .then((res) => {
           const rawItems = res?.cart?.items || res?.items;
           if (Array.isArray(rawItems) && rawItems.length > 0) {
-            const apiItems: CartItem[] = rawItems.map((i: any) => {
-              const prod = i.product || (typeof i.productId === 'object' ? i.productId : null) || {};
-              const variant = i.variant || {};
-              const cartItemId = String(i._id || '');
-              const productId = String(i.productId?._id || i.productId || prod._id || '');
-              const variantId = String(i.variantId?._id || i.variantId || variant._id || prod.variants?.[0]?._id || '');
-              const slug = prod.slug || i.slug || '';
-              const id = productId || slug || cartItemId || String(i.id || '');
-              const title = prod.title || prod.name || i.title || 'Cart Item';
-              const price = i.price?.current ?? i.price?.base ?? (typeof i.price === 'number' ? i.price : 0);
-              const originalPrice = i.price?.base ?? (typeof i.originalPrice === 'number' ? i.originalPrice : price * 1.5);
-              const image = extractCartItemImage(i) || prod.image || i.image || '';
-              const itemQty = i.quantity || i.qty || 1;
-              let cat = prod.category?.name || prod.category || i.category || 'General';
-              if (typeof cat === 'string' && /^[0-9a-fA-F]{24}$/.test(cat)) {
-                cat = 'Audio & Electronics';
-              }
-              return { id, cartItemId, productId, variantId, slug, title, price, originalPrice, image, qty: itemQty, category: cat };
-            }).filter((it) => it.id);
+            const apiItems: CartItem[] = rawItems.map(mapApiCartItem).filter((it): it is CartItem => Boolean(it));
 
             setCartItems(apiItems);
             try {
               localStorage.setItem('apna_bharat_cart', JSON.stringify(apiItems));
             } catch {}
           }
+          return true;
         })
-        .catch(() => {});
+        .catch(() => false);
     } else {
       // Record unmerged guest item so it can merge on future login
       try {
         const guestSaved = localStorage.getItem('apna_bharat_guest_cart');
         const guestList: any[] = guestSaved ? JSON.parse(guestSaved) : [];
-        const existingIdx = guestList.findIndex((g) => g.id === product.id || (product.slug && g.slug === product.slug));
+        const existingIdx = guestList.findIndex((g) =>
+          (g.id === product.id || (product.slug && g.slug === product.slug)) &&
+          String(g.variantId || '') === String(product.variantId || '')
+        );
         if (existingIdx !== -1) {
           guestList[existingIdx].qty += qty;
         } else {
-          guestList.push({ id: product.id, slug: product.slug, qty });
+          guestList.push({ id: product.id, slug: product.slug, qty, variantId: product.variantId });
         }
         localStorage.setItem('apna_bharat_guest_cart', JSON.stringify(guestList));
       } catch {}
@@ -298,26 +339,39 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         position: 'bottom-right',
       });
     }
+
+    return syncPromise;
   };
 
   const removeFromCart = (id: string) => {
     let targetItem: CartItem | undefined;
     setCartItems((prev) => {
-      targetItem = prev.find((item) => item.id === id || item.cartItemId === id || item.productId === id);
-      return prev.filter((item) => item.id !== id && item.cartItemId !== id && item.productId !== id);
+      targetItem = prev.find((item) => item.id === id || item.cartItemId === id);
+      return prev.filter((item) => item.id !== id && item.cartItemId !== id);
     });
 
     try {
       const guestSaved = localStorage.getItem('apna_bharat_guest_cart');
       if (guestSaved) {
         const guestList: any[] = JSON.parse(guestSaved);
-        const filtered = guestList.filter((g) => g.id !== id && g.slug !== id && g.id !== targetItem?.id && g.slug !== targetItem?.slug);
+        const filtered = guestList.filter((g) => {
+          const guestLineId = cartLineId(g.id, g.variantId);
+          if (guestLineId === id || g.id === id) return false;
+          if (
+            targetItem &&
+            (g.id === targetItem.productId || (g.slug && g.slug === targetItem.slug)) &&
+            String(g.variantId || '') === String(targetItem.variantId || '')
+          ) {
+            return false;
+          }
+          return true;
+        });
         localStorage.setItem('apna_bharat_guest_cart', JSON.stringify(filtered));
       }
     } catch {}
 
     if (isAuthenticated() && targetItem) {
-      const prodId = targetItem.productId || targetItem.id;
+      const prodId = targetItem.productId || String(targetItem.id || '').split('::')[0];
       const varId = targetItem.variantId;
       storefrontCartApi.removeItem({ productId: prodId, variantId: varId }).catch(() => {});
     }
@@ -330,7 +384,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCartItems((prev) =>
       prev
         .map((item) => {
-          if (item.id === id || item.cartItemId === id || item.productId === id) {
+          if (item.id === id || item.cartItemId === id) {
             targetItem = item;
             const newQty = item.qty + delta;
             finalQty = newQty;
@@ -342,7 +396,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     if (isAuthenticated() && targetItem) {
-      const prodId = targetItem.productId || targetItem.id;
+      const prodId = targetItem.productId || String(targetItem.id || '').split('::')[0];
       const varId = targetItem.variantId;
       if (finalQty > 0) {
         storefrontCartApi.updateQuantity({
@@ -398,25 +452,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const after = await storefrontCartApi.getCart();
       const afterItems = after?.cart?.items || after?.items || [];
       if (Array.isArray(afterItems) && afterItems.length > 0) {
-        const apiItems: CartItem[] = afterItems.map((i: any) => {
-          const prod = i.product || (typeof i.productId === 'object' ? i.productId : null) || {};
-          const variant = i.variant || {};
-          const cartItemId = String(i._id || '');
-          const productId = String(i.productId?._id || i.productId || prod._id || '');
-          const variantId = String(i.variantId?._id || i.variantId || variant._id || prod.variants?.[0]?._id || '');
-          const slug = prod.slug || i.slug || '';
-          const id = productId || slug || cartItemId || String(i.id || '');
-          const title = prod.title || prod.name || i.title || 'Cart Item';
-          const price = i.price?.current ?? i.price?.base ?? (typeof i.price === 'number' ? i.price : 0);
-          const originalPrice = i.price?.base ?? (typeof i.originalPrice === 'number' ? i.originalPrice : price * 1.5);
-          const image = extractCartItemImage(i) || prod.image || i.image || '';
-          const qty = i.quantity || i.qty || 1;
-          let category = prod.category?.name || prod.category || i.category || 'General';
-          if (typeof category === 'string' && /^[0-9a-fA-F]{24}$/.test(category)) {
-            category = 'Audio & Electronics';
-          }
-          return { id, cartItemId, productId, variantId, slug, title, price, originalPrice, image, qty, category };
-        }).filter((it) => it.id);
+        const apiItems: CartItem[] = afterItems.map(mapApiCartItem).filter((it): it is CartItem => Boolean(it));
         setCartItems(apiItems);
         try {
           localStorage.setItem('apna_bharat_cart', JSON.stringify(apiItems));

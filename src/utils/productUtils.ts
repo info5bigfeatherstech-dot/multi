@@ -1,6 +1,8 @@
 import { ProductItem } from '../data/storeData';
 import { apiClient } from '../api/client';
 import { storefrontProductsApi } from '../api/storefrontApi';
+import { applyStorefrontVariantToItem, storefrontProductImage } from './storefrontVariants';
+import { parseWishlistLineKey } from './wishlistStorage';
 
 /**
  * Converts text into a clean, SEO-friendly URL slug.
@@ -82,6 +84,36 @@ export const isProductActive = (p: any): boolean => {
  * so different products show varied ratings (4.5 to 4.9) and review counts (42 to 310)
  * rather than all showing identical 4.8.
  */
+export const getPublishedProductRating = (p: any): { rating: number; reviews: number } => {
+  const countCandidates = [
+    p?.rating && typeof p.rating === 'object' ? p.rating.count : undefined,
+    p?.reviews,
+    p?.reviewSummary?.count,
+    p?.reviewSummary?.reviewCount,
+    p?.reviewsCount,
+  ];
+  const reviews = countCandidates
+    .map((value) => Number(value))
+    .find((value) => Number.isFinite(value) && value > 0) ?? 0;
+
+  const ratingCandidates = [
+    typeof p?.rating === 'number' ? p.rating : undefined,
+    p?.rating && typeof p.rating === 'object' ? p.rating.value : undefined,
+    p?.rating && typeof p.rating === 'object' ? p.rating.average : undefined,
+    p?.reviewSummary?.average,
+    p?.reviewSummary?.averageRating,
+  ];
+  const rawRating = ratingCandidates
+    .map((value) => Number(value))
+    .find((value) => Number.isFinite(value) && value > 0) ?? 0;
+
+  if (reviews > 0 && rawRating > 0) {
+    return { rating: Math.round(rawRating * 10) / 10, reviews };
+  }
+
+  return { rating: 0, reviews: 0 };
+};
+
 export const getDeterministicRating = (idOrTitle: string): { rating: number; reviews: number } => {
   if (!idOrTitle) return { rating: 4.7, reviews: 124 };
   let hash = 0;
@@ -105,16 +137,7 @@ export const getDeterministicRating = (idOrTitle: string): { rating: number; rev
  * Normalizes raw backend product data into the standard ProductItem interface.
  */
 export const mapBackendProductToItem = (p: any): ProductItem => {
-  const img =
-    p.variants?.[0]?.images?.[0]?.url ||
-    (typeof p.variants?.[0]?.images?.[0] === 'string' ? p.variants?.[0]?.images?.[0] : null) ||
-    p.cardImage?.url ||
-    (Array.isArray(p.images) && p.images[0]?.url) ||
-    (typeof p.thumbnail === 'string' && p.thumbnail.startsWith('http') ? p.thumbnail : null) ||
-    p.image ||
-    p.category?.cardImage?.url ||
-    p.category?.image?.url ||
-    'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=600&q=80';
+  const img = storefrontProductImage(p);
 
   const currentPrice = Number(
     p.minPrice ||
@@ -155,14 +178,9 @@ export const mapBackendProductToItem = (p: any): ProductItem => {
     originalPrice,
     discountPercentage,
     image: img,
-    rating: typeof p.rating === 'number' && p.rating > 0 
-      ? p.rating 
-      : (p.rating?.value && p.rating.value > 0 
-          ? p.rating.value 
-          : (p.reviewSummary?.average && p.reviewSummary.average > 0 
-              ? p.reviewSummary.average 
-              : getDeterministicRating(p._id || p.id || title).rating)),
-    reviews: Number(p.rating?.count ?? p.reviews ?? p.reviewSummary?.count ?? getDeterministicRating(p._id || p.id || title).reviews),
+    productCode: String(p.variants?.[0]?.productCode || p.productCode || '').trim() || undefined,
+    rating: getPublishedProductRating(p).rating,
+    reviews: getPublishedProductRating(p).reviews,
     inStock: p.inStock !== undefined ? p.inStock : true,
     isTopDeal: discountPercentage >= 40,
     tag: p.appliedTags?.[0] || p.tag,
@@ -357,4 +375,43 @@ export const fetchProductByIdentifier = async (identifier: string): Promise<Prod
   } catch {}
 
   return null;
+};
+
+/**
+ * Resolves a saved wishlist key (`productId` or `productId::variantId`) to a live product item.
+ */
+export const resolveWishlistProductItem = async (
+  key: string
+): Promise<(ProductItem & { variantLabel?: string }) | null> => {
+  const { productId, variantId } = parseWishlistLineKey(key);
+  if (!productId) return null;
+
+  const loadDetail = async (identifier: string) => {
+    try {
+      const res = await storefrontProductsApi.getBySlug(identifier);
+      const detail = res?.product || res?.data || res;
+      if (detail && (detail._id || detail.id || detail.title || detail.name) && isProductActive(detail)) {
+        return detail;
+      }
+    } catch {
+      // Fall through to the next lookup.
+    }
+    return null;
+  };
+
+  const cleanSlug = slugify(productId);
+  const detail = (await loadDetail(cleanSlug)) || (productId !== cleanSlug ? await loadDetail(productId) : null);
+  if (detail) {
+    const mapped = applyStorefrontVariantToItem(
+      mapBackendProductToItem(detail),
+      detail,
+      variantId || undefined
+    );
+    cacheProduct(mapped);
+    return mapped;
+  }
+
+  const fallback = await fetchProductByIdentifier(productId);
+  if (!fallback || !isProductActive(fallback)) return null;
+  return applyStorefrontVariantToItem(fallback, fallback, variantId || undefined);
 };

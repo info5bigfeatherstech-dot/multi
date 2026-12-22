@@ -38,7 +38,9 @@ import { useCart } from '../context/CartContext';
 import { CATEGORY_SUBCATEGORIES, ProductItem } from '../data/storeData';
 import { storefrontProductsApi } from '../api';
 import { getWishlistCount } from '../utils/wishlistStorage';
-import { getProductSlug, isProductActive } from '../utils/productUtils';
+import { getProductSlug, getPublishedProductRating, isProductActive } from '../utils/productUtils';
+import { storefrontCardVariantFields, storefrontProductImage } from '../utils/storefrontVariants';
+import { StorefrontProductImage } from './StorefrontProductImage';
 import { sortCategoriesByCanonicalSequence, extractSubcategoriesFromCategory } from '../utils/categorySequence';
 
 export interface NavCategoryMenuItem {
@@ -232,15 +234,7 @@ const mapBackendSearchProduct = (p: any): ProductItem => {
     p.variants?.[0]?.price?.discountPercentage ||
     Math.max(10, Math.round(((originalPrice - currentPrice) / (originalPrice || 1)) * 100))
   );
-  const img =
-    p.variants?.[0]?.images?.[0]?.url ||
-    (typeof p.variants?.[0]?.images?.[0] === 'string' ? p.variants?.[0]?.images?.[0] : null) ||
-    p.cardImage?.url ||
-    p.image?.url ||
-    p.imageUrl ||
-    (Array.isArray(p.images) && p.images[0]?.url) ||
-    p.image ||
-    '/images/products/placeholder.png';
+  const img = storefrontProductImage(p);
   const catName = p.category
     ? typeof p.category === 'string'
       ? p.category
@@ -263,13 +257,15 @@ const mapBackendSearchProduct = (p: any): ProductItem => {
     currentPrice,
     originalPrice,
     discountPercentage: discountPct,
-    image: typeof img === 'string' ? img : img?.url || '/images/products/placeholder.png',
-    rating: typeof p.rating?.value === 'number' ? p.rating.value : 4.6,
-    reviews: Number(p.rating?.count || 48),
+    image: img,
+    productCode: String(p.variants?.[0]?.productCode || p.productCode || '').trim() || undefined,
+    rating: getPublishedProductRating(p).rating,
+    reviews: getPublishedProductRating(p).reviews,
     inStock: !isOutOfStock,
     stock: typeof p.stock === 'number' ? p.stock : totalStock,
     isTopDeal: Boolean(p.isFeatured) || discountPct >= 40,
     tag: p.appliedTags?.[0] || (p.isFeatured ? 'FEATURED' : undefined),
+    ...storefrontCardVariantFields(p),
   };
 };
 
@@ -692,11 +688,11 @@ export const Header: React.FC<HeaderProps> = ({
                       )}
                     >
                       <div className="relative w-12 h-12 rounded-lg bg-slate-100 border border-slate-200/80 overflow-hidden shrink-0 flex items-center justify-center">
-                        <img
+                        <StorefrontProductImage
                           src={product.image}
                           alt={product.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                          loading="lazy"
+                          className="w-full h-full"
+                          imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform"
                         />
                         {product.discountPercentage > 0 && (
                           <span className="absolute top-0.5 left-0.5 bg-[#A44101] text-white text-[8px] font-black px-1 rounded shadow-2xs">

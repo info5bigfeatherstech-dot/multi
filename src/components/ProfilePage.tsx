@@ -54,9 +54,12 @@ import {
   getWishlistIds,
   getWishlistCount,
   toggleWishlistItem,
+  parseWishlistLineKey,
+  wishlistLineKey,
 } from "../utils/wishlistStorage";
 import { ProductItem } from "../data/storeData";
-import { getCachedProduct } from "../utils/productUtils";
+import { mapBackendProductToItem, resolveWishlistProductItem } from "../utils/productUtils";
+import { applyStorefrontVariantToItem, isPlaceholderProductImage } from "../utils/storefrontVariants";
 import toast from "react-hot-toast";
 
 interface ProfilePageProps {
@@ -173,66 +176,24 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         (Array.isArray(apiRes) ? apiRes : []);
 
       if (Array.isArray(rawList) && rawList.length > 0) {
-        const mappedFromApi: ProductItem[] = rawList.map((item: any) => {
+        const mappedFromApi: ProductItem[] = [];
+        for (const item of rawList) {
           const prod = item?.product || item;
-          const currPrice = Number(
-            prod.currentPrice || prod.price || prod.salePrice || 0,
+          if (!prod) continue;
+          const wishVariantId = String(
+            item?.variantId?._id || item?.variantId || prod.variants?.[0]?._id || prod.variants?.[0]?.id || "",
           );
-          const origPrice = Number(
-            prod.originalPrice || prod.regularPrice || currPrice || 0,
+          mappedFromApi.push(
+            applyStorefrontVariantToItem(mapBackendProductToItem(prod), prod, wishVariantId || undefined),
           );
-          const discount =
-            origPrice > currPrice
-              ? Math.round(((origPrice - currPrice) / origPrice) * 100)
-              : 0;
-          const totalStock =
-            Array.isArray(prod.variants) && prod.variants.length > 0
-              ? prod.variants.reduce((sum: number, v: any) => {
-                  const q =
-                    v.inventory?.quantity ??
-                    v.stock ??
-                    v.availability?.ecomm?.quantity;
-                  return typeof q === "number"
-                    ? sum + q
-                    : v.inStock === false
-                      ? sum
-                      : sum + (typeof prod.stock === "number" ? prod.stock : 1);
-                }, 0)
-              : typeof prod.stock === "number"
-                ? prod.stock
-                : undefined;
-          const isOutOfStockItem =
-            prod.inStock === false ||
-            (typeof totalStock === "number" && totalStock <= 0) ||
-            prod.availability?.ecomm?.inStock === false ||
-            prod.status === "out_of_stock" ||
-            prod.status === "OutOfStock";
+        }
 
-          return {
-            id: String(prod._id || prod.id || item.productId),
-            slug: prod.slug,
-            title: prod.title || prod.name || "Wishlisted Product",
-            currentPrice: currPrice,
-            originalPrice: origPrice,
-            discountPercentage: discount,
-            image:
-              prod.image?.url ||
-              prod.images?.[0]?.url ||
-              (typeof prod.image === "string" ? prod.image : "") ||
-              "",
-            category: prod.category?.name || prod.category || "General",
-            rating: prod.rating || 4.5,
-            reviews: prod.reviews || prod.reviewsCount || 10,
-            inStock: !isOutOfStockItem,
-            stock: typeof prod.stock === "number" ? prod.stock : totalStock,
-          };
-        });
-
-        const existingIds = new Set(mappedFromApi.map((m) => m.id));
+        const existingIds = new Set(mappedFromApi.map((m) => wishlistLineKey(m.id, m.variantId)));
         for (const lid of localIds) {
-          if (!existingIds.has(lid)) {
-            const foundLocal = getCachedProduct(lid);
-            if (foundLocal) mappedFromApi.push(foundLocal);
+          const parsed = parseWishlistLineKey(lid);
+          if (!existingIds.has(lid) && !existingIds.has(wishlistLineKey(parsed.productId, parsed.variantId || undefined))) {
+            const resolved = await resolveWishlistProductItem(lid);
+            if (resolved) mappedFromApi.push(resolved);
           }
         }
 
@@ -246,9 +207,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
 
     if (localIds.length > 0) {
-      const matched = localIds
-        .map((id) => getCachedProduct(id))
-        .filter((p): p is ProductItem => Boolean(p));
+      const matched: ProductItem[] = [];
+      for (const id of localIds) {
+        const resolved = await resolveWishlistProductItem(id);
+        if (resolved) matched.push(resolved);
+      }
       setWishlistItems(matched);
       setWishlistCount(matched.length);
     } else {
@@ -263,11 +226,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
     const handleWishlistChange = () => {
       setWishlistCount(getWishlistCount());
-      const localIds = getWishlistIds();
-      const matched = localIds
-        .map((id) => getCachedProduct(id))
-        .filter((p): p is ProductItem => Boolean(p));
-      setWishlistItems(matched);
+      void loadWishlistData();
     };
 
     window.addEventListener("abb_wishlist_change", handleWishlistChange);
@@ -277,13 +236,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const handleRemoveFromWishlist = async (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const item = wishlistItems.find((it) => it.id === id);
+    const item = wishlistItems.find((it) => wishlistLineKey(it.id, it.variantId) === id || it.id === id);
     const slug =
       item?.slug ||
       item?.title?.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
       id;
-    toggleWishlistItem(id, slug);
-    setWishlistItems((prev) => prev.filter((it) => it.id !== id));
+    toggleWishlistItem(item?.id || id, slug, item?.variantId);
+    setWishlistItems((prev) => prev.filter((it) => wishlistLineKey(it.id, it.variantId) !== wishlistLineKey(item?.id || id, item?.variantId)));
     setWishlistCount(getWishlistCount());
     toast.success("Item removed from wishlist");
   };
@@ -295,18 +254,21 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     e?.stopPropagation();
     addToCart({
       id: item.id,
+      slug: item.slug,
       title: item.title,
       price: item.currentPrice,
       originalPrice: item.originalPrice,
       image: item.image,
       category: item.category,
+      variantId: item.variantId,
+      productCode: item.productCode,
     });
     const slug =
       item.slug ||
       item.title?.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
       item.id;
-    toggleWishlistItem(item.id, slug);
-    setWishlistItems((prev) => prev.filter((it) => it.id !== item.id));
+    toggleWishlistItem(item.id, slug, item.variantId);
+    setWishlistItems((prev) => prev.filter((it) => wishlistLineKey(it.id, it.variantId) !== wishlistLineKey(item.id, item.variantId)));
     setWishlistCount(getWishlistCount());
     toast.success("Moved to cart!");
   };
@@ -318,11 +280,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
       addToCart(
         {
           id: item.id,
+          slug: item.slug,
           title: item.title,
           price: item.currentPrice,
           originalPrice: item.originalPrice,
           image: item.image,
           category: item.category,
+          variantId: item.variantId,
+          productCode: item.productCode,
         },
         1,
         { silent: true },
@@ -331,7 +296,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         item.slug ||
         item.title?.toLowerCase().replace(/[^a-z0-9]+/g, "-") ||
         item.id;
-      toggleWishlistItem(item.id, slug);
+      toggleWishlistItem(item.id, slug, item.variantId);
     });
     setWishlistItems([]);
     setWishlistCount(0);
@@ -804,7 +769,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   i.thumbnail?.url ||
                   (typeof i.thumbnail === "string" ? i.thumbnail : null);
 
-                const image = variantImg || prodImg || directImg || "";
+                const rawImage = variantImg || prodImg || directImg || "";
+                const image = isPlaceholderProductImage(rawImage) ? "" : rawImage;
                 const price = Number(
                   (i.priceSnapshot?.sale || i.priceSnapshot?.base) ??
                     i.price ??
@@ -830,6 +796,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   price,
                   qty,
                   category,
+                  productCode: String(i.productCode || matchingVariant?.productCode || i.sku || matchingVariant?.sku || "").trim(),
                 };
               });
             };
@@ -1008,7 +975,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       i.thumbnail?.url ||
                       (typeof i.thumbnail === "string" ? i.thumbnail : null);
 
-                    const image = variantImg || prodImg || directImg || "";
+                    const rawImage = variantImg || prodImg || directImg || "";
+                    const image = isPlaceholderProductImage(rawImage) ? "" : rawImage;
                     const price = Number(
                       (i.priceSnapshot?.sale || i.priceSnapshot?.base) ??
                         i.price ??
@@ -1034,6 +1002,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       price,
                       qty,
                       category,
+                      productCode: String(i.productCode || matchingVariant?.productCode || i.sku || matchingVariant?.sku || "").trim(),
                     };
                   });
 
@@ -1804,7 +1773,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                             : [
                                 {
                                   id: `order-item-${order.id}`,
-                                  title: `Order #${String(order.id).length > 10 ? String(order.id).slice(-6) : order.id}`,
+                                  title: `Order #${order.id}`,
                                   image: "",
                                   price: order.total || 0,
                                   qty: 1,
@@ -1821,13 +1790,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                             {/* Row 1: Header (Clean ID, Date, Status Badge, Total Amount) */}
                             <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono font-bold text-xs sm:text-sm text-navy group-hover:text-[#A44101] transition-colors flex items-center gap-1.5">
-                                  <Package className="w-4 h-4 text-[#A44101]" />
+                                <span className="font-mono font-bold text-xs sm:text-sm text-navy group-hover:text-[#A44101] transition-colors flex items-start gap-1.5 break-all">
+                                  <Package className="w-4 h-4 text-[#A44101] shrink-0 mt-0.5" />
                                   <span>
                                     #
-                                    {String(order.id).length > 12
-                                      ? `${String(order.id).slice(0, 6)}...${String(order.id).slice(-4)}`
-                                      : order.id}
+                                    {order.id}
                                   </span>
                                 </span>
                                 <button
@@ -1919,6 +1886,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                                       </span>
                                     )}
                                   </p>
+                                  {displayItems[0]?.productCode && (
+                                    <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                                      {displayItems[0].productCode}
+                                    </p>
+                                  )}
                                   <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-500">
                                     <span className="flex items-center gap-1 text-slate-600 font-medium">
                                       <Truck className="w-3.5 h-3.5 text-slate-400" />
@@ -2834,7 +2806,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                                     ?.toLowerCase()
                                     .replace(/[^a-z0-9]+/g, "-") ||
                                   it.id;
-                                toggleWishlistItem(it.id, slug);
+                                toggleWishlistItem(it.id, slug, it.variantId);
                               });
                               setWishlistItems([]);
                               setWishlistCount(0);
@@ -2897,7 +2869,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     {wishlistItems.map((item) => (
                       <div
-                        key={item.id}
+                        key={wishlistLineKey(item.id, item.variantId)}
                         className="group bg-white rounded-2xl border border-slate-200 hover:border-slate-300 p-3.5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between"
                       >
                         <div className="space-y-3">
@@ -2914,7 +2886,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                             <button
                               type="button"
                               onClick={(e) =>
-                                handleRemoveFromWishlist(item.id, e)
+                                handleRemoveFromWishlist(wishlistLineKey(item.id, item.variantId), e)
                               }
                               className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-slate-400 hover:text-red-600 flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                               title="Remove from wishlist"
@@ -2933,6 +2905,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                             >
                               {item.title}
                             </h4>
+                            {item.variantLabel && (
+                              <p className="text-[11px] font-semibold text-slate-500 mt-1">{item.variantLabel}</p>
+                            )}
                           </div>
                         </div>
 
@@ -3049,8 +3024,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                                   src={item.image}
                                   alt={item.title}
                                   onError={(e) => {
-                                    (e.target as HTMLImageElement).src =
-                                      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80";
+                                    (e.target as HTMLImageElement).style.display = "none";
                                   }}
                                   className="w-full h-full object-contain"
                                 />
@@ -3068,6 +3042,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                               >
                                 {item.title}
                               </h4>
+                              {item.productCode && (
+                                <p className="text-[11px] font-mono text-slate-400 mt-0.5">{item.productCode}</p>
+                              )}
                               <div className="flex items-center gap-2 mt-1">
                                 <span className="text-sm font-black text-navy">
                                   ₹{item.price}

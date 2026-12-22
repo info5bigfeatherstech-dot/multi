@@ -127,12 +127,12 @@ export function canAccessAdminTab(
   const r = normalizeRole(role);
   if (r === ROLES.ADMIN) return true;
   if (r === ROLES.PACKING_VIEWER) return adminTabToPermissionKey(tab) === 'orders';
-
   const permKey = adminTabToPermissionKey(tab);
   const allowedList = ROLE_PERMISSIONS[r] || ROLE_PERMISSIONS[ROLES.ORDER_MANAGER];
 
   if (allowedList.includes(permKey)) return true;
 
+  // Also honor explicit per-user permissions matrix from backend if granted
   // Full dropshipper access also includes the dropship orders tab.
   if (permKey === 'dropshipper_orders' && allowedList.includes('dropshippers')) return true;
 

@@ -26,7 +26,9 @@ import {
   getCategoryMetadata
 } from '../data/storeData';
 import { storefrontProductsApi, CATEGORY_SLUG_TO_ID_MAP } from '../api';
-import { isProductActive, getDeterministicRating } from '../utils/productUtils';
+import { isProductActive, getPublishedProductRating } from '../utils/productUtils';
+import { productNeedsOptionChoice, storefrontCardVariantFields, storefrontProductImage } from '../utils/storefrontVariants';
+import { StorefrontProductImage } from './StorefrontProductImage';
 import { useCart } from '../context/CartContext';
 import { getWishlistIds, toggleWishlistItem } from '../utils/wishlistStorage';
 import { toast } from 'react-hot-toast';
@@ -471,37 +473,26 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
               p.variants?.[0]?.price?.discountPercentage ?? 
               (originalPrice > currentPrice ? Math.round(((originalPrice - currentPrice) / originalPrice) * 100) : 0)
             );
-            const img = 
-              p.cardImage?.url || 
-              p.image?.url || 
-              p.image || 
-              p.imageUrl || 
-              p.variants?.[0]?.images?.[0]?.url ||
-              p.variants?.[0]?.images?.[0] ||
-              p.images?.[0]?.url ||
-              p.images?.[0] ||
-              'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=600&q=80';
+            const img = storefrontProductImage(p);
             const catName = p.category ? (typeof p.category === 'string' ? p.category : p.category.name || p.category.slug || '') : '';
             const catSlug = p.category && typeof p.category === 'object' ? (p.category.slug || '') : '';
             const catId = p.category && typeof p.category === 'object' ? (p.category._id || p.category.id || '') : '';
 
-            const rInfo = getDeterministicRating(p._id || p.id || p.title || p.name || '');
-            const ratingVal = typeof p.rating?.value === 'number' && p.rating.value > 0 
-              ? p.rating.value 
-              : (typeof p.rating === 'number' && p.rating > 0 
-                  ? p.rating 
-                  : (p.reviewSummary?.average && p.reviewSummary.average > 0 ? p.reviewSummary.average : rInfo.rating));
-            const reviewsCount = Number(p.rating?.count ?? p.reviews ?? p.reviewSummary?.count ?? rInfo.reviews);
+            const publishedRating = getPublishedProductRating(p);
+            const ratingVal = publishedRating.rating;
+            const reviewsCount = publishedRating.reviews;
 
             return {
               id: p._id || p.id,
+              slug: p.slug,
               title: p.title || p.name || 'Mehta Mart Product',
               category: catName || 'General',
               currentPrice,
               originalPrice,
               discountPercentage: discountPct,
               discountBadge: discountPct > 0 ? `${discountPct}% OFF` : undefined,
-              image: typeof img === 'string' ? img : (img?.url || 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?auto=format&fit=crop&w=600&q=80'),
+              image: img,
+              productCode: String(p.variants?.[0]?.productCode || p.productCode || '').trim() || undefined,
               rating: ratingVal,
               reviews: reviewsCount,
               inStock: (() => {
@@ -520,6 +511,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
               description: p.description || '',
               backendCatSlug: catSlug,
               backendCatId: catId,
+              ...storefrontCardVariantFields(p),
             } as ProductItem;
           });
 
@@ -798,6 +790,10 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
 
   const handleAddToCart = (product: ProductItem, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (productNeedsOptionChoice(product)) {
+      onSelectProduct(product);
+      return;
+    }
     addToCart(product);
     setAddedIds((prev) => ({ ...prev, [product.id]: true }));
     setTimeout(() => {
@@ -1687,11 +1683,11 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
                             </span>
                           </div>
                         )}
-                        <img
+                        <StorefrontProductImage
                           src={product.image}
                           alt={product.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-106 transition-transform duration-500"
+                          className="w-full h-full"
+                          imgClassName="w-full h-full object-cover group-hover:scale-106 transition-transform duration-500"
                         />
 
                         {/* Discount Pill Top Left */}
@@ -1755,6 +1751,11 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
                             <span className="text-sm sm:text-base font-black text-[#A44101] leading-none">
                               ₹{product.currentPrice}
                             </span>
+                            {Number(product.variantCount || 0) > 1 && (
+                              <span className="text-[10px] font-semibold text-slate-500">
+                                {product.variantCount} options
+                              </span>
+                            )}
                             {product.originalPrice > product.currentPrice && (
                               <span className="text-[11px] sm:text-xs text-slate-400 line-through">
                                 ₹{product.originalPrice}
@@ -1790,7 +1791,7 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
                               }`}
                             >
                               <ShoppingCart className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                              <span className="truncate">{isAdded ? 'Added' : 'Add to Cart'}</span>
+                              <span className="truncate">{isAdded ? 'Added' : productNeedsOptionChoice(product) ? 'Choose options' : 'Add to Cart'}</span>
                             </button>
                           </div>
                           )}

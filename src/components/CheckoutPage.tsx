@@ -25,6 +25,7 @@ import { AddAddressModal, NewAddressData } from './AddAddressModal';
 import { storefrontCheckoutApi, storefrontAddressApi, storefrontSameDayDeliveryApi } from '../api';
 import { isAuthenticated, requireAuth } from '../utils/authGuard';
 import { buildAddressCreatePayload } from '../utils/splitCheckoutAddress';
+import { StorefrontProductImage } from './StorefrontProductImage';
 import toast from 'react-hot-toast';
 
 type CheckoutSavedAddress = {
@@ -1530,13 +1531,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       {cartItems.map((item) => (
                         <div key={item.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                           <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-                            <img
-                              src={item.image || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80'}
+                            <StorefrontProductImage
+                              src={item.image}
                               alt={item.title}
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80';
-                              }}
-                              className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl object-cover border border-slate-200 shrink-0 bg-slate-50"
+                              className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl border border-slate-200 shrink-0 overflow-hidden"
+                              imgClassName="w-full h-full object-cover"
                             />
                             <div className="min-w-0">
                               <span className="text-[9px] font-bold text-[#A44101] uppercase tracking-wider block truncate">
@@ -1545,6 +1544,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                               <h4 className="text-xs sm:text-sm font-bold text-navy line-clamp-1">
                                 {item.title}
                               </h4>
+                              {item.productCode && (
+                                <p className="text-[11px] font-mono text-slate-400 mt-0.5">{item.productCode}</p>
+                              )}
+                              {item.variantLabel && (
+                                <p className="text-[11px] text-slate-500 truncate mt-0.5">{item.variantLabel}</p>
+                              )}
                               <div className="flex items-baseline gap-2 mt-1">
                                 <span className="text-sm sm:text-base font-black text-navy">
                                   ₹{item.price * item.qty}

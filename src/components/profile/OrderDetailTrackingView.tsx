@@ -30,6 +30,7 @@ import {
 import { ReturnRequestModal } from './ReturnRequestModal';
 import { ReturnStatusCard } from './ReturnStatusCard';
 import { FloatingOrderChatWidget } from './FloatingOrderChatWidget';
+import { isPlaceholderProductImage } from '../../utils/storefrontVariants';
 
 export interface OrderDetailTrackingViewProps {
   orderId: string;
@@ -241,7 +242,9 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
       i.thumbnail?.url ||
       (typeof i.thumbnail === 'string' ? i.thumbnail : null);
 
-    const image = variantImg || prodImg || directImg || '';
+    const rawImage = variantImg || prodImg || directImg || '';
+    const image = isPlaceholderProductImage(rawImage) ? '' : rawImage;
+    const productCode = String(i.productCode || matchingVariant?.productCode || i.sku || matchingVariant?.sku || '').trim();
     const price = Number((i.priceSnapshot?.sale || i.priceSnapshot?.base) ?? (i.price ?? i.salePrice ?? i.unitPrice ?? i.currentPrice ?? prod.price ?? 0));
     const quantity = Number(i.quantity ?? i.qty ?? i.count ?? 1);
     const category = prod.category?.name || prod.category || i.category || 'General Essentials';
@@ -253,6 +256,7 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
       price,
       quantity,
       category,
+      productCode,
     };
   }) : [
     {
@@ -463,7 +467,7 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
 
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-base sm:text-xl font-black text-navy tracking-tight font-mono">
+                <h1 className="text-base sm:text-xl font-black text-navy tracking-tight font-mono break-all">
                   Order #{orderId}
                 </h1>
                 <button
@@ -725,6 +729,9 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
                         >
                           {item.title}
                         </h4>
+                        {item.productCode && (
+                          <p className="text-[11px] font-mono text-slate-400 mt-0.5">{item.productCode}</p>
+                        )}
                         <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
                           <span className="font-extrabold text-[#A44101] text-sm sm:text-base">
                             ₹{item.price.toFixed(2)}

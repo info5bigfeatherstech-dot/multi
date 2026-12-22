@@ -33,9 +33,33 @@ export const getWishlistIds = (): string[] => {
 /**
  * Check if a product ID is wishlisted
  */
-export const isItemInWishlist = (id: string | number): boolean => {
+export const wishlistLineKey = (id: string | number, variantId?: string): string => {
+  const productId = String(id || '').trim();
+  const vid = String(variantId || '').trim();
+  return vid ? `${productId}::${vid}` : productId;
+};
+
+export const parseWishlistLineKey = (key: string): { productId: string; variantId: string } => {
+  const raw = String(key || '').trim();
+  const splitAt = raw.indexOf('::');
+  if (splitAt === -1) return { productId: raw, variantId: '' };
+  return {
+    productId: raw.slice(0, splitAt),
+    variantId: raw.slice(splitAt + 2),
+  };
+};
+
+const wishlistKeysForProduct = (ids: string[], productId: string): string[] =>
+  ids.filter((key) => key === productId || key.startsWith(`${productId}::`));
+
+export const isItemInWishlist = (id: string | number, variantId?: string): boolean => {
   const ids = getWishlistIds();
-  return ids.includes(String(id));
+  const productId = String(id);
+  const vid = String(variantId || '').trim();
+  if (vid) {
+    return ids.includes(wishlistLineKey(productId, vid)) || ids.includes(productId);
+  }
+  return wishlistKeysForProduct(ids, productId).length > 0;
 };
 
 /**
@@ -75,23 +99,28 @@ export const clearWishlistStorage = () => {
  * Toggle a product ID in wishlist. Returns true if now wishlisted, false if removed.
  * ONLY hits the backend API when explicitly called by user action, NEVER on admin!
  */
-export const toggleWishlistItem = (id: string | number, slug?: string): boolean => {
-  const sId = String(id);
+export const toggleWishlistItem = (id: string | number, slug?: string, variantId?: string): boolean => {
+  const parsed = parseWishlistLineKey(String(id));
+  const productId = parsed.productId;
+  const vid = String(variantId || parsed.variantId || '').trim();
   const current = getWishlistIds();
-  const exists = current.includes(sId);
-  const updated = exists ? current.filter((x) => x !== sId) : [...current, sId];
-  
+  const exists = isItemInWishlist(productId, vid || undefined);
+  const lineKey = wishlistLineKey(productId, vid || undefined);
+  const updated = exists
+    ? current.filter((key) => (vid ? key !== lineKey && key !== productId : key !== productId && !key.startsWith(`${productId}::`)))
+    : [...current.filter((key) => key !== productId), lineKey];
+
   syncWishlistStorage(updated);
 
   // Sync change with backend ONLY when explicitly toggled by an authenticated storefront customer (never on admin)
   if (isAuthenticated() && !isAdminRoute()) {
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(sId);
-    const resolvedSlug = String(slug || (!isObjectId ? sId : '')).trim();
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(productId);
+    const resolvedSlug = String(slug || (!isObjectId ? productId : '')).trim();
     if (resolvedSlug) {
       if (!exists) {
-        storefrontWishlistApi.add(resolvedSlug).catch(() => {});
+        storefrontWishlistApi.add(resolvedSlug, vid || undefined).catch(() => {});
       } else {
-        storefrontWishlistApi.remove(resolvedSlug).catch(() => {});
+        storefrontWishlistApi.remove(resolvedSlug, vid || undefined).catch(() => {});
       }
     }
   }
@@ -119,7 +148,8 @@ export const refreshWishlistFromBackend = async () => {
       backendItems.forEach((p: any) => {
         const prod = p?.product || p;
         const id = String(prod?._id || prod?.id || p?.productId?._id || p?.productId || prod?.slug || '');
-        if (id) backendIds.push(id);
+        const variantId = String(p?.variantId?._id || p?.variantId || prod?.variants?.[0]?._id || prod?.variants?.[0]?.id || '');
+        if (id) backendIds.push(wishlistLineKey(id, variantId || undefined));
       });
       syncWishlistStorage(backendIds);
     }

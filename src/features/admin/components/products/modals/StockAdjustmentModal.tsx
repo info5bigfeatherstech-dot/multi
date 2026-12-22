@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useAppDispatch } from '../../../../../store/hooks';
 import { adjustStock, AdminProduct, InventoryLog } from '../../../../../store/adminProductsSlice';
 import { adminInventoryApi } from '../../../../../api/adminIndex';
+import { adminProductDisplayName } from '../../../adminProductIdentity';
 
 interface StockAdjustmentModalProps {
   product: AdminProduct;
@@ -96,7 +97,7 @@ export const StockAdjustmentModal: React.FC<StockAdjustmentModalProps> = ({ prod
                 Adjust Inventory Stock
               </h3>
               <p className="text-xs text-slate-500 truncate">
-                {product.title}
+                {adminProductDisplayName(product)}
               </p>
             </div>
           </div>

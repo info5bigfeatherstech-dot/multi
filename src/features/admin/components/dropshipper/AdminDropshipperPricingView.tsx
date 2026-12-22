@@ -25,8 +25,8 @@ const getCategoryName = (category: any): string => {
 };
 
 const getProductName = (p: any): string => {
-  if (typeof p.title === 'string' && p.title.trim()) return p.title.trim();
   if (typeof p.name === 'string' && p.name.trim()) return p.name.trim();
+  if (typeof p.title === 'string' && p.title.trim()) return p.title.trim();
   return 'Product';
 };
 

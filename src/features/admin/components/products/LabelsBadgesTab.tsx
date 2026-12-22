@@ -26,6 +26,8 @@ import {
 } from 'lucide-react';
 import { useAppSelector } from '../../../../store/hooks';
 import { adminLabelsApi, ProductLabelItem } from '../../../../api/adminApi';
+import { displayProductImage, PRODUCT_IMAGE_PLACEHOLDER } from '../../productImageUpload';
+import { adminProductDisplayName, adminProductIdentitySearchText } from '../../adminProductIdentity';
 
 // Default seeded labels matching the store showcase
 const INITIAL_DEMO_LABELS: ProductLabelItem[] = [
@@ -638,10 +640,10 @@ export const LabelsBadgesTab: React.FC = () => {
     const q = assignSearch.toLowerCase().trim();
     return products.filter(
       (p) => {
-        const titleStr = (typeof p.title === 'string' ? p.title : ((p as any).name || '')).toLowerCase();
+        const identityStr = adminProductIdentitySearchText(p);
         const skuStr = (p.sku || '').toLowerCase();
         const catStr = (typeof p.category === 'object' && p.category !== null ? ((p.category as any).name || (p.category as any).slug || '') : (p.category || '')).toLowerCase();
-        return titleStr.includes(q) || skuStr.includes(q) || catStr.includes(q);
+        return identityStr.includes(q) || skuStr.includes(q) || catStr.includes(q);
       }
     );
   }, [products, assignSearch]);
@@ -1173,7 +1175,7 @@ export const LabelsBadgesTab: React.FC = () => {
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  placeholder="Search products by title, SKU, category..."
+                  placeholder="Search products by name, SKU, category..."
                   value={assignSearch}
                   onChange={(e) => setAssignSearch(e.target.value)}
                   className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-navy focus:outline-none focus:border-[#A44101]"
@@ -1234,15 +1236,15 @@ export const LabelsBadgesTab: React.FC = () => {
                           className="w-4 h-4 rounded text-[#A44101] focus:ring-[#A44101] shrink-0"
                         />
                         <img
-                          src={p.image || (p as any).imageUrl || 'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=200&q=80'}
-                          alt={p.title}
+                          src={displayProductImage(p.image || (p as any).imageUrl)}
+                          alt={adminProductDisplayName(p)}
                           className="w-10 h-10 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
                           onError={(e) => {
-                            (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=200&q=80';
+                            (e.target as HTMLImageElement).src = PRODUCT_IMAGE_PLACEHOLDER;
                           }}
                         />
                         <div className="min-w-0">
-                          <h4 className="font-bold text-navy truncate text-xs">{p.title}</h4>
+                          <h4 className="font-bold text-navy truncate text-xs">{adminProductDisplayName(p)}</h4>
                           <span className="text-[11px] text-slate-400 font-mono block">
                             SKU: {p.sku || p.id} • {typeof p.category === 'object' && p.category !== null ? ((p.category as any).name || (p.category as any).slug || 'General') : (p.category || 'General')}
                           </span>

@@ -116,6 +116,11 @@ export interface ProductItem {
   stock?: number;
   status?: string;
   isActive?: boolean;
+  variantCount?: number;
+  variantId?: string;
+  variantLabel?: string;
+  productCode?: string;
+  maxPrice?: number;
 }
 
 export interface CategorySectionInfo {

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Search,
   Plus,
@@ -7,7 +7,6 @@ import {
   ArrowUpDown,
   CheckSquare,
   Square,
-  RotateCcw,
   UploadCloud,
   FolderPlus,
   ChevronLeft,
@@ -18,6 +17,9 @@ import {
   Package
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../../../store/hooks';
+import { displayProductImage, PRODUCT_IMAGE_PLACEHOLDER } from '../../productImageUpload';
+import { displayProductCode } from '../../productCode';
+import { adminProductDisplayName, adminProductIdentitySearchText } from '../../adminProductIdentity';
 import {
   Select,
   SelectContent,
@@ -36,12 +38,12 @@ import {
   toggleSelectProduct,
   selectAllProducts,
   clearSelection,
-  assignBadges,
-  removeBadge,
   updateProduct,
-  resetToDefaultStore
 } from '../../../../store/adminProductsSlice';
-import { adminProductsApi } from '../../../../api/adminApi';
+import { mockAdminStore } from '../../mockAdminStore';
+import { canAccessAdminTab } from '../../roles';
+import { adminProductsApi, adminLabelsApi, type ProductLabelItem } from '../../../../api/adminApi';
+import { invalidateAdminCatalogCache } from '../../adminCatalogLoader';
 import toast from 'react-hot-toast';
 
 const getCategoryLabel = (cat: any): string => {
@@ -58,7 +60,52 @@ interface AllProductsTabProps {
   onOpenAddProduct: () => void;
   onOpenBulkUpload: () => void;
   onOpenQuickCategory: () => void;
+  catalogReady?: boolean;
+  onOpenArchived?: () => void;
 }
+
+const isInactiveStatus = (status?: string) => status === 'Inactive' || status === 'Draft';
+
+const productVariantCodes = (product: AdminProduct): string[] => {
+  const fromVariants = (product.variants || [])
+    .map((variant) => displayProductCode(variant))
+    .filter(Boolean);
+  if (fromVariants.length > 0) return Array.from(new Set(fromVariants));
+  const fallback = displayProductCode(product);
+  return fallback ? [fallback] : [];
+};
+
+const labelKey = (value?: string | null) => String(value || '').trim().toLowerCase();
+
+const productLabelKeys = (product: AdminProduct): string[] => {
+  const rawLabels = [
+    ...(Array.isArray(product.badges) ? product.badges : []),
+    ...(Array.isArray((product as any).appliedTags) ? (product as any).appliedTags : []),
+    ...(Array.isArray((product as any).labels) ? (product as any).labels : []),
+  ];
+  return Array.from(
+    new Set(
+      rawLabels
+        .map((badge: any) =>
+          typeof badge === 'object' && badge !== null
+            ? String(badge.slug || badge.name || badge.label || '').trim()
+            : String(badge || '').trim()
+        )
+        .filter((label) => label && labelKey(label) !== 'featured')
+    )
+  );
+};
+
+const variantCodeSummary = (codes: string[]): string => {
+  if (codes.length === 0) return '';
+  if (codes.length === 1) return codes[0];
+  const base = codes[0].replace(/-\d+$/, '');
+  const sameBase = codes.every((code) => code.replace(/-\d+$/, '') === base);
+  if (sameBase) {
+    return `${codes[0]}, ${codes.slice(1).map((code) => code.replace(base, '')).join(', ')}`;
+  }
+  return codes.join(', ');
+};
 
 export const AllProductsTab: React.FC<AllProductsTabProps> = ({
   onEditProduct,
@@ -67,11 +114,52 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
   onOpenAddProduct,
   onOpenBulkUpload,
   onOpenQuickCategory,
+  catalogReady = false,
+  onOpenArchived,
 }) => {
   const dispatch = useAppDispatch();
-  const { products, categories, selectedProductIds, availableBadges } = useAppSelector(
+  const { products, categories, selectedProductIds } = useAppSelector(
     (state) => state.adminProducts
   );
+  const [catalogLabels, setCatalogLabels] = useState<ProductLabelItem[]>([]);
+  const [isBulkSaving, setIsBulkSaving] = useState(false);
+
+  const loadCatalogLabels = useCallback(async () => {
+    try {
+      const labels = await adminLabelsApi.getAll();
+      setCatalogLabels(Array.isArray(labels) ? labels : []);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not load product labels');
+      setCatalogLabels([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCatalogLabels();
+  }, [loadCatalogLabels]);
+
+  const assignableLabels = useMemo(
+    () => catalogLabels.filter((label) => label.isActive !== false && label.slug && label.name),
+    [catalogLabels]
+  );
+
+  const labelDisplayName = (raw: string) => {
+    const key = labelKey(raw);
+    const match = catalogLabels.find(
+      (label) => labelKey(label.slug) === key || labelKey(label.name) === key
+    );
+    return match?.name || raw;
+  };
+
+  const selectedProducts = () =>
+    selectedProductIds
+      .map((id) => products.find((product) => product.id === id))
+      .filter((product): product is AdminProduct => Boolean(product));
+
+  const selectedSlugs = () =>
+    selectedProducts()
+      .map((product) => product.slug || '')
+      .filter(Boolean);
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState('');
@@ -95,8 +183,9 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
       list = list.filter((p) => {
-        const titleStr = (typeof p.title === 'string' ? p.title : ((p as any).name || '')).toLowerCase();
-        const skuStr = (p.sku || '').toLowerCase();
+        const identityStr = adminProductIdentitySearchText(p);
+        const skuStr = (p.productCode || p.sku || '').toLowerCase();
+        const variantCodesMatch = productVariantCodes(p).some((code) => code.toLowerCase().includes(q));
         const brandStr = (typeof p.brand === 'object' && p.brand !== null ? ((p.brand as any).name || '') : (p.brand || '')).toLowerCase();
         const catStr = getCategoryLabel(p.category).toLowerCase();
         const subStr = getCategoryLabel(p.subcategory).toLowerCase();
@@ -107,8 +196,9 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
         });
 
         return (
-          titleStr.includes(q) ||
+          identityStr.includes(q) ||
           skuStr.includes(q) ||
+          variantCodesMatch ||
           brandStr.includes(q) ||
           catStr.includes(q) ||
           subStr.includes(q) ||
@@ -146,7 +236,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
       if (sortBy === 'price_asc') return a.currentPrice - b.currentPrice;
       if (sortBy === 'price_desc') return b.currentPrice - a.currentPrice;
       if (sortBy === 'stock') return a.stock - b.stock;
-      if (sortBy === 'name') return a.title.localeCompare(b.title);
+      if (sortBy === 'name') return adminProductDisplayName(a).localeCompare(adminProductDisplayName(b));
       // default 'date'
       return new Date(b.dateAdded || 0).getTime() - new Date(a.dateAdded || 0).getTime();
     });
@@ -248,32 +338,135 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
     }
   };
 
-  const handleApplyLabel = () => {
+  const handleSetFeatured = async (featured: boolean) => {
+    const targets = selectedProducts().filter((product) => product.slug);
+    if (targets.length === 0) {
+      toast.error('Selected products are missing a catalog slug');
+      return;
+    }
+    setIsBulkSaving(true);
+    const failed: string[] = [];
+    for (const product of targets) {
+      try {
+        await adminProductsApi.update(product.slug as string, { isFeatured: featured });
+        dispatch(updateProduct({
+          id: product.id,
+          updates: {
+            isFeatured: featured,
+            tag: featured ? 'FEATURED' : undefined,
+          },
+        }));
+      } catch {
+        failed.push(adminProductDisplayName(product) || product.slug || product.id);
+      }
+    }
+    invalidateAdminCatalogCache();
+    setIsBulkSaving(false);
+    if (failed.length > 0) {
+      toast.error(`Could not update featured for ${failed.length} product${failed.length === 1 ? '' : 's'}`);
+      return;
+    }
+    toast.success(
+      featured
+        ? `Marked ${targets.length} product${targets.length === 1 ? '' : 's'} as Featured`
+        : `Removed Featured from ${targets.length} product${targets.length === 1 ? '' : 's'}`
+    );
+  };
+
+  const handleApplyLabel = async () => {
     if (!selectedLabel) {
       toast.error('Please choose a label first');
       return;
     }
-    dispatch(assignBadges({ productIds: selectedProductIds, badge: selectedLabel }));
-    toast.success(`Label "${selectedLabel}" applied to ${selectedProductIds.length} products`);
-  };
-
-  const handleRemoveLabel = () => {
-    if (selectedLabel) {
-      dispatch(removeBadge({ productIds: selectedProductIds, badge: selectedLabel }));
-      toast.success(`Label "${selectedLabel}" removed from ${selectedProductIds.length} products`);
-    } else {
-      selectedProductIds.forEach((id) => {
-        dispatch(updateProduct({ id, updates: { badges: [], tag: undefined } }));
+    const slugs = selectedSlugs();
+    if (slugs.length === 0) {
+      toast.error('Selected products are missing a catalog slug');
+      return;
+    }
+    const chosen = assignableLabels.find((label) => label.slug === selectedLabel);
+    setIsBulkSaving(true);
+    try {
+      await adminLabelsApi.updateFlags({
+        slugs,
+        flagType: selectedLabel,
+        value: true,
       });
-      toast.success(`Labels removed from ${selectedProductIds.length} products`);
+      selectedProducts().forEach((product) => {
+        const nextBadges = Array.from(new Set([...productLabelKeys(product), selectedLabel]));
+        dispatch(updateProduct({ id: product.id, updates: { badges: nextBadges } }));
+      });
+      invalidateAdminCatalogCache();
+      toast.success(`Label "${chosen?.name || selectedLabel}" applied to ${slugs.length} product${slugs.length === 1 ? '' : 's'}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not apply this label');
+    } finally {
+      setIsBulkSaving(false);
     }
   };
 
-  const handleResetDefaults = () => {
-    if (window.confirm('Reset all catalog data, categories, and inventory logs to default seed? Any local changes will be replaced.')) {
-      dispatch(resetToDefaultStore());
-      toast.success('Store reset to default state');
+  const handleRemoveLabel = async () => {
+    if (!selectedLabel) {
+      toast.error('Choose the label you want to remove');
+      return;
     }
+    const slugs = selectedSlugs();
+    if (slugs.length === 0) {
+      toast.error('Selected products are missing a catalog slug');
+      return;
+    }
+    const chosen = catalogLabels.find((label) => label.slug === selectedLabel);
+    setIsBulkSaving(true);
+    try {
+      await adminLabelsApi.updateFlags({
+        slugs,
+        flagType: selectedLabel,
+        value: false,
+      });
+      selectedProducts().forEach((product) => {
+        const nextBadges = productLabelKeys(product).filter((badge) => {
+          const key = labelKey(badge);
+          return key !== labelKey(selectedLabel) && key !== labelKey(chosen?.name);
+        });
+        dispatch(updateProduct({ id: product.id, updates: { badges: nextBadges } }));
+      });
+      invalidateAdminCatalogCache();
+      toast.success(`Label "${chosen?.name || selectedLabel}" removed from ${slugs.length} product${slugs.length === 1 ? '' : 's'}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not remove this label');
+    } finally {
+      setIsBulkSaving(false);
+    }
+  };
+
+  const catalogSummary = useMemo(() => {
+    let active = 0;
+    let inactive = 0;
+    let archived = 0;
+    for (const product of products) {
+      if (product.status === 'Archived') archived += 1;
+      else if (product.status === 'Active') active += 1;
+      else if (isInactiveStatus(product.status)) inactive += 1;
+      else inactive += 1;
+    }
+    return {
+      total: active + inactive,
+      active,
+      inactive,
+      archived,
+    };
+  }, [products]);
+
+  const currentUser = mockAdminStore.getCurrentUser();
+  const canOpenArchivedTab = Boolean(
+    onOpenArchived && canAccessAdminTab(currentUser?.role, 'products-archived', currentUser?.permissions)
+  );
+
+  const applySummaryFilter = (next: 'All' | 'Active' | 'Inactive' | 'Archived') => {
+    setSearchQuery('');
+    setSelectedCategory('All');
+    setStockFilter('All');
+    setStatusFilter(next);
+    setCurrentPage(1);
   };
 
   const clearAllFilters = () => {
@@ -296,21 +489,12 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
             <Package className="w-6 h-6 text-indigo-600" />
             Catalog & Products Management
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5 capitalize">
-            Manage your master inventory, prices, variants, categories, and client-side storage
+          <p className="text-xs text-slate-500 mt-0.5">
+            Manage catalog products, prices, variants, and categories
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            onClick={handleResetDefaults}
-            className="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-1.5"
-            title="Reset store to original default mock data"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset Data
-          </button>
-
           <button
             onClick={onOpenQuickCategory}
             className="px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/70 rounded-xl transition-colors flex items-center gap-1.5"
@@ -337,6 +521,70 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
         </div>
       </div>
 
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        {[
+          {
+            key: 'total',
+            label: 'Total products',
+            value: catalogSummary.total,
+            hint: 'Active + inactive',
+            active: statusFilter === 'All' && !searchQuery && selectedCategory === 'All' && stockFilter === 'All',
+            onClick: () => applySummaryFilter('All'),
+          },
+          {
+            key: 'active',
+            label: 'Active',
+            value: catalogSummary.active,
+            hint: 'Visible on storefront',
+            active: statusFilter === 'Active',
+            onClick: () => applySummaryFilter('Active'),
+          },
+          {
+            key: 'inactive',
+            label: 'Inactive / Draft',
+            value: catalogSummary.inactive,
+            hint: 'Hidden from storefront',
+            active: statusFilter === 'Inactive',
+            onClick: () => applySummaryFilter('Inactive'),
+          },
+          {
+            key: 'archived',
+            label: 'Archived',
+            value: catalogSummary.archived,
+            hint: canOpenArchivedTab ? 'Open archived catalog' : 'Archived in this catalog',
+            active: statusFilter === 'Archived',
+            onClick: () => {
+              if (canOpenArchivedTab && onOpenArchived) {
+                onOpenArchived();
+                return;
+              }
+              applySummaryFilter('Archived');
+            },
+          },
+        ].map((card) => {
+          const showValue = catalogReady;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={card.onClick}
+              disabled={!catalogReady}
+              className={`text-left bg-white rounded-2xl border px-4 py-3 shadow-2xs transition-all ${
+                card.active
+                  ? 'border-indigo-300 ring-2 ring-indigo-100'
+                  : 'border-slate-200/80 hover:border-indigo-200'
+              } disabled:cursor-default disabled:opacity-80`}
+            >
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{card.label}</p>
+              <p className="text-xl font-black text-slate-800 mt-1">
+                {showValue ? card.value.toLocaleString('en-IN') : '—'}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-1">{card.hint}</p>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filter and Search Bar */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -345,7 +593,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
-              placeholder="Search product title, SKU, brand, or tag..."
+              placeholder="Search product name, product code, brand, or tag..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -458,7 +706,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                   <SelectItem value="price_asc">Price: Low to High</SelectItem>
                   <SelectItem value="price_desc">Price: High to Low</SelectItem>
                   <SelectItem value="stock">Stock Level</SelectItem>
-                  <SelectItem value="name">Product Title</SelectItem>
+                  <SelectItem value="name">Product Name</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -508,7 +756,8 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="border border-[#10B981] text-[#059669] hover:bg-emerald-50 px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors bg-white shadow-2xs cursor-pointer"
+                  disabled={isBulkSaving}
+                  className="border border-[#10B981] text-[#059669] hover:bg-emerald-50 px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors bg-white shadow-2xs cursor-pointer disabled:opacity-60"
                 >
                   <span>Set as Ecom</span>
                   <ChevronDown className="w-3.5 h-3.5 text-[#059669]" />
@@ -529,7 +778,8 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="border border-[#8B5CF6] text-[#7C3AED] hover:bg-purple-50 px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors bg-white shadow-2xs cursor-pointer"
+                  disabled={isBulkSaving}
+                  className="border border-[#8B5CF6] text-[#7C3AED] hover:bg-purple-50 px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors bg-white shadow-2xs cursor-pointer disabled:opacity-60"
                 >
                   <span>Set as Wholesale</span>
                   <ChevronDown className="w-3.5 h-3.5 text-[#7C3AED]" />
@@ -545,11 +795,32 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
               </DropdownMenuContent>
             </DropdownMenu>
 
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  disabled={isBulkSaving}
+                  className="border border-[#D97706] text-[#B45309] hover:bg-amber-50 px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-colors bg-white shadow-2xs cursor-pointer disabled:opacity-60"
+                >
+                  <span>Featured</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-[#B45309]" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem onClick={() => handleSetFeatured(true)} className="text-slate-700 hover:text-amber-800 hover:bg-amber-50 cursor-pointer">
+                  Mark as Featured
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleSetFeatured(false)} className="text-slate-700 hover:text-slate-900 hover:bg-slate-50 cursor-pointer">
+                  Remove from Featured
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             {/* Vertical Divider */}
             <div className="h-4 w-px bg-slate-200 mx-1 hidden sm:block" />
 
             {/* Choose label Dropdown with Shadcn Select */}
-            <div className="w-[155px]">
+            <div className="w-[170px]">
               <Select
                 value={selectedLabel || '__none__'}
                 onValueChange={(val) => setSelectedLabel(val === '__none__' ? '' : val)}
@@ -559,19 +830,26 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                 </SelectTrigger>
                 <SelectContent align="end">
                   <SelectItem value="__none__">Choose label...</SelectItem>
-                  {availableBadges.map((badge) => (
-                    <SelectItem key={badge} value={badge}>
-                      {badge}
+                  {assignableLabels.length === 0 ? (
+                    <SelectItem value="__empty__" disabled>
+                      No labels in Labels tab
                     </SelectItem>
-                  ))}
+                  ) : (
+                    assignableLabels.map((label) => (
+                      <SelectItem key={label.slug} value={label.slug}>
+                        {label.name}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
 
             {/* Apply label Button */}
             <button
-              onClick={handleApplyLabel}
-              className={`text-white text-xs font-semibold px-3.5 py-1.5 rounded-xl transition-all duration-200 shadow-2xs whitespace-nowrap cursor-pointer ${
+              onClick={() => { void handleApplyLabel(); }}
+              disabled={isBulkSaving}
+              className={`text-white text-xs font-semibold px-3.5 py-1.5 rounded-xl transition-all duration-200 shadow-2xs whitespace-nowrap cursor-pointer disabled:opacity-60 ${
                 selectedLabel
                   ? 'bg-[#A44101] hover:bg-[#8F3700] active:scale-95 shadow-sm shadow-orange-950/20'
                   : 'bg-[#FBA588] hover:bg-[#fa9472]'
@@ -582,8 +860,9 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
 
             {/* Remove label Button */}
             <button
-              onClick={handleRemoveLabel}
-              className="border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-medium px-3.5 py-1.5 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              onClick={() => { void handleRemoveLabel(); }}
+              disabled={isBulkSaving}
+              className="border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-medium px-3.5 py-1.5 rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
               Remove label
             </button>
@@ -623,7 +902,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                   </button>
                 </th>
                 <th className="py-3.5 px-3">Product</th>
-                <th className="py-3.5 px-3">SKU & Category</th>
+                <th className="py-3.5 px-3">Product Code & Category</th>
                 <th className="py-3.5 px-3 text-center">Stock Level</th>
                 <th className="py-3.5 px-3 text-right">Price</th>
                 <th className="py-3.5 px-3 text-center">Status</th>
@@ -655,9 +934,11 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                   const isLowStock = product.stock > 0 && product.stock <= (product.lowStockThreshold || 10);
                   const isOutOfStock = product.stock === 0;
 
-                  const displayImage = typeof product.image === 'string' && product.image
-                    ? product.image
-                    : ((product.image as any)?.url || (product.image as any)?.secure_url || '/images/products/placeholder.png');
+                  const displayImage = displayProductImage(
+                    typeof product.image === 'string' && product.image
+                      ? product.image
+                      : ((product.image as any)?.url || (product.image as any)?.secure_url || '')
+                  );
 
                   const numCurrentPrice = Number(
                     typeof product.currentPrice === 'object'
@@ -670,6 +951,8 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                       ? ((product.originalPrice as any)?.base ?? (product.originalPrice as any)?.sale ?? numCurrentPrice)
                       : product.originalPrice || numCurrentPrice
                   );
+                  const variantCodes = productVariantCodes(product);
+                  const variantCount = variantCodes.length || 1;
 
                   return (
                     <tr
@@ -690,20 +973,20 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                         </button>
                       </td>
 
-                      {/* Product Thumbnail & Title */}
+                      {/* Product Thumbnail & Name */}
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-2.5">
                           <img
                             src={displayImage}
-                            alt={typeof product.title === 'string' ? product.title : ((product as any).name || 'Product')}
+                            alt={adminProductDisplayName(product)}
                             className="w-11 h-11 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0 shadow-sm"
                             onError={(e) => {
-                              (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=150&q=80';
+                              (e.target as HTMLImageElement).src = PRODUCT_IMAGE_PLACEHOLDER;
                             }}
                           />
                           <div className="min-w-0 max-w-[190px] lg:max-w-[230px]">
                             <h3 className="font-semibold text-slate-900 truncate text-xs sm:text-sm hover:text-indigo-600 transition-colors">
-                              {typeof product.title === 'string' ? product.title : ((product as any).name || 'Product')}
+                              {adminProductDisplayName(product)}
                             </h3>
                             <div className="flex flex-wrap items-center gap-1.5 mt-1">
                               {product.brand && (
@@ -716,23 +999,23 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                                   {typeof product.tag === 'object' && product.tag !== null ? ((product.tag as any).name || String(product.tag)) : String(product.tag)}
                                 </span>
                               )}
-                              {product.badges?.map((badge, idx) => {
-                                const badgeText = typeof badge === 'object' && badge !== null ? ((badge as any).name || (badge as any).label || String(badge)) : String(badge);
-                                return (
-                                  <span key={idx} className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                    {badgeText}
+                              {productLabelKeys(product).map((badge) => (
+                                  <span key={badge} className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                    {labelDisplayName(badge)}
                                   </span>
-                                );
-                              })}
+                              ))}
                             </div>
                           </div>
                         </div>
                       </td>
 
-                      {/* SKU & Category */}
+                      {/* Product Code & Category */}
                       <td className="py-3 px-3">
-                        <div className="font-mono text-xs font-semibold text-slate-700">
-                          {product.sku}
+                        <div className="font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
+                          {variantCodeSummary(variantCodes) || product.productCode || product.sku}
+                        </div>
+                        <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
+                          {variantCount} variant{variantCount === 1 ? '' : 's'}
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           {getCategoryLabel(product.category)}
@@ -817,23 +1100,7 @@ export const AllProductsTab: React.FC<AllProductsTabProps> = ({
                       {/* Labels */}
                       <td className="py-3 px-3 text-center">
                         {(() => {
-                          const rawLabels = [
-                            ...(Array.isArray(product.badges) ? product.badges : []),
-                            ...(Array.isArray((product as any).appliedTags) ? (product as any).appliedTags : []),
-                            ...(Array.isArray((product as any).labels) ? (product as any).labels : []),
-                          ];
-                          const labels = Array.from(
-                            new Set(
-                              rawLabels
-                                .map((b: any) =>
-                                  typeof b === 'object' && b !== null
-                                    ? String(b.name || b.label || b.slug || '').trim()
-                                    : String(b || '').trim()
-                                )
-                                .filter((lbl) => lbl && lbl.toLowerCase() !== 'featured')
-                            )
-                          );
-
+                          const labels = productLabelKeys(product).map((label) => labelDisplayName(label));
                           if (labels.length === 0) {
                             return <span className="text-xs text-slate-300 font-medium">-</span>;
                           }

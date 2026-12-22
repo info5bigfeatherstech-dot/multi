@@ -1,5 +1,7 @@
 import { adminProductsApi } from '../../api/adminApi';
-import type { AdminProduct } from '../../store/adminProductsSlice';
+import type { AdminProduct, ProductVariant } from '../../store/adminProductsSlice';
+import { displayProductCode } from './productCode';
+import { realProductImageUrl } from './productImageUpload';
 
 const PAGE_LIMIT = 100;
 const MAX_PAGES = 80;
@@ -122,6 +124,11 @@ const readCache = (cache: CatalogCache | null): CatalogResult | null => {
   return cache.data;
 };
 
+export function invalidateAdminCatalogCache() {
+  allProductsCache = null;
+  archivedProductsCache = null;
+}
+
 export async function fetchAllAdminProducts(options?: { force?: boolean }): Promise<CatalogResult> {
   if (!options?.force) {
     const cached = readCache(allProductsCache);
@@ -178,6 +185,63 @@ const extractImageUrl = (item: any): string => {
   }
   return url;
 };
+
+const toNumberOrUndefined = (value: any): number | undefined => {
+  if (value === '' || value === null || value === undefined) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+export function mapAdminVariantFromApi(v: any, idx: number, productTitle = ''): ProductVariant {
+  const productCode = displayProductCode(v);
+  const sale = toNumberOrUndefined(v?.price?.sale ?? v?.price?.current ?? (typeof v?.price === 'number' ? v.price : undefined));
+  const base = toNumberOrUndefined(v?.price?.base ?? v?.basePrice ?? v?.mrp);
+  const variantTitle = String(v?.titleOverride || v?.title || '').trim();
+  const imageAssets = Array.isArray(v?.images)
+    ? v.images
+        .map((im: any, imageIdx: number) => ({
+          url: extractImageUrl(im),
+          publicId: typeof im === 'object' ? (im.publicId || im.public_id || undefined) : undefined,
+          altText: typeof im === 'object' ? im.altText : undefined,
+          order: typeof im === 'object' && im.order != null ? Number(im.order) : imageIdx,
+        }))
+        .map((im: { url: string }) => ({ ...im, url: realProductImageUrl(im.url) }))
+        .filter((im: { url: string }) => Boolean(im.url))
+        .slice(0, 4)
+    : [];
+  const images = imageAssets.map((im: { url: string }) => im.url);
+
+  return {
+    id: String(v?._id || v?.id || `var-${idx + 1}`),
+    name: v?.name || variantTitle || `Variant ${idx + 1}`,
+    sku: productCode,
+    productCode,
+    titleOverride: variantTitle && variantTitle !== productTitle ? variantTitle : '',
+    description: v?.description || '',
+    price: sale ?? base ?? 0,
+    basePrice: base ?? sale ?? 0,
+    stock: toNumberOrUndefined(v?.inventory?.quantity ?? v?.stock) ?? 0,
+    lowStockAlert: toNumberOrUndefined(v?.inventory?.lowStockThreshold ?? v?.lowStockAlert) ?? 10,
+    moq: toNumberOrUndefined(v?.minimumOrderQuantity ?? v?.moq) ?? 1,
+    weight: toNumberOrUndefined(v?.shipping?.weight ?? v?.weight),
+    dimensions: {
+      length: toNumberOrUndefined(v?.shipping?.dimensions?.length ?? v?.dimensions?.length),
+      width: toNumberOrUndefined(v?.shipping?.dimensions?.width ?? v?.dimensions?.width),
+      height: toNumberOrUndefined(v?.shipping?.dimensions?.height ?? v?.dimensions?.height),
+    },
+    isActive: v?.isActive !== false,
+    ecomVisibility: v?.channelVisibility?.ecomm ? v.channelVisibility.ecomm === 'active' : v?.ecomVisibility !== false,
+    trackInventory: v?.inventory?.trackInventory !== false && v?.trackInventory !== false,
+    images,
+    imageAssets,
+    attributes: Array.isArray(v?.attributes)
+      ? v.attributes.map((a: any) => ({
+          key: a?.key || a?.name || '',
+          value: a?.value || '',
+        }))
+      : [],
+  };
+}
 
 export function mapAdminProductFromApi(p: any): AdminProduct {
   const firstVariant = p?.variants?.[0] || {};
@@ -264,11 +328,7 @@ export function mapAdminProductFromApi(p: any): AdminProduct {
   if (!resolvedImage && Array.isArray(p.images) && p.images.length > 0) {
     resolvedImage = extractImageUrl(p.images[0]);
   }
-  if (!resolvedImage && p.seo?.og_image) resolvedImage = extractImageUrl(p.seo.og_image);
-  if (!resolvedImage && p.category?.image) resolvedImage = extractImageUrl(p.category.image);
-  if (!resolvedImage) {
-    resolvedImage = 'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=600&q=80';
-  }
+  resolvedImage = realProductImageUrl(resolvedImage);
 
   const allVariantImages = Array.isArray(p.variants)
     ? p.variants.flatMap((v: any) => Array.isArray(v.images) ? v.images : (v.image ? [v.image] : []))
@@ -280,12 +340,22 @@ export function mapAdminProductFromApi(p: any): AdminProduct {
     new Set(
       rawGallery
         .map((g: any) => extractImageUrl(g))
-        .filter((u: string) => Boolean(u) && !u.includes('placeholder'))
+        .map((u: string) => realProductImageUrl(u))
+        .filter(Boolean)
     )
   );
-  if (gallery.length === 0 && resolvedImage && !resolvedImage.includes('placeholder')) {
+  if (gallery.length === 0 && resolvedImage) {
     gallery.push(resolvedImage);
   }
+  const galleryAssets = gallery.map((url, order) => {
+    const source = rawGallery.find((item: any) => extractImageUrl(item) === url);
+    return {
+      url,
+      publicId: source && typeof source === 'object' ? (source.publicId || source.public_id || undefined) : undefined,
+      altText: source && typeof source === 'object' ? source.altText : undefined,
+      order,
+    };
+  });
 
   const rawCategoryId = typeof p.category === 'object'
     ? (p.category?._id || p.category?.id)
@@ -304,12 +374,21 @@ export function mapAdminProductFromApi(p: any): AdminProduct {
     : (typeof p.brand === 'string' ? p.brand : 'Generic');
 
   const isArchived = p.status === 'archived' || Boolean(p.isArchived) || p.channelStatus?.ecomm === 'archived' || p.channelStatus?.wholesale === 'archived';
+  const productTitle = p.title || p.name || '';
+  const mappedVariants = Array.isArray(p.variants)
+    ? p.variants.map((variant: any, idx: number) => mapAdminVariantFromApi(variant, idx, productTitle))
+    : [];
+  const primaryCode = displayProductCode(firstVariant) || displayProductCode(p);
+  const productShipping = p.shipping && typeof p.shipping === 'object' ? p.shipping : (firstVariant.shipping || {});
+  const moq = toNumberOrUndefined(firstVariant.minimumOrderQuantity ?? firstVariant.moq ?? p.moq ?? p.minimumOrderQuantity);
 
   return {
     id: p._id || p.id,
-    sku: firstVariant.sku || p.slug || `SKU-${String(p._id || '').slice(-6)}`,
+    sku: primaryCode || p.slug || `CODE-${String(p._id || '').slice(-6)}`,
+    productCode: primaryCode,
+    name: p.name || productTitle,
     slug: p.slug || '',
-    title: p.title || p.name,
+    title: productTitle,
     brand: brandName,
     category: categoryName,
     categoryId: rawCategoryId,
@@ -319,16 +398,33 @@ export function mapAdminProductFromApi(p: any): AdminProduct {
     discountPercentage,
     stock: totalStock,
     lowStockThreshold,
+    moq,
+    hsnCode: p.hsnCode || '',
+    gstRate: p.gstRate ?? p.taxRate ?? p.tax,
+    taxRate: p.taxRate ?? p.gstRate ?? p.tax,
     binLocation: p.binLocation || 'Warehouse-A',
     image: resolvedImage,
     gallery,
-    rating: p.rating?.average || 4.8,
-    reviews: p.rating?.count || 120,
+    galleryAssets,
+    rating: Number(p.rating?.value ?? p.rating?.average ?? 0) || 0,
+    reviews: Number(p.rating?.count ?? 0) || 0,
     status: isArchived ? 'Archived' : (String(p.status).toLowerCase() === 'active' ? 'Active' : 'Inactive'),
     tag: p.isFeatured ? 'FEATURED' : undefined,
     isFeatured: Boolean(p.isFeatured ?? p.isfeatured ?? p.featured ?? (p.tag === 'FEATURED')),
     badges: p.tags || [],
     description: p.description || '',
+    variants: mappedVariants,
+    attributes: p.attributes,
+    specifications: p.specifications,
+    shipping: {
+      weight: toNumberOrUndefined(productShipping.weight ?? firstVariant.shipping?.weight ?? firstVariant.weight),
+      dimensions: {
+        length: toNumberOrUndefined(productShipping.dimensions?.length ?? firstVariant.shipping?.dimensions?.length),
+        width: toNumberOrUndefined(productShipping.dimensions?.width ?? firstVariant.shipping?.dimensions?.width),
+        height: toNumberOrUndefined(productShipping.dimensions?.height ?? firstVariant.shipping?.dimensions?.height),
+      },
+    },
+    isFragile: Boolean(p.isFragile),
     dateAdded: p.createdAt || new Date().toISOString(),
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,

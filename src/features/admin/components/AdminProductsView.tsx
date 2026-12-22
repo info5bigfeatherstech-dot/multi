@@ -31,9 +31,13 @@ export type ProductSubTab = 'all' | 'add' | 'categories' | 'inventory' | 'labels
 
 export interface AdminProductsViewProps {
   initialSubTab?: ProductSubTab;
+  onOpenArchived?: () => void;
 }
 
-export const AdminProductsView: React.FC<AdminProductsViewProps> = ({ initialSubTab = 'all' }) => {
+export const AdminProductsView: React.FC<AdminProductsViewProps> = ({
+  initialSubTab = 'all',
+  onOpenArchived,
+}) => {
   const dispatch = useAppDispatch();
   const catalogProductCount = useAppSelector((state) => state.adminProducts.products.length);
 
@@ -57,6 +61,7 @@ export const AdminProductsView: React.FC<AdminProductsViewProps> = ({ initialSub
   const [isCatalogLoading, setIsCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
   const [loadedCatalogCount, setLoadedCatalogCount] = useState(0);
+  const [catalogReady, setCatalogReady] = useState(false);
   const catalogRequestId = useRef(0);
 
   const fetchCatalog = useCallback(async (force = false) => {
@@ -75,6 +80,7 @@ export const AdminProductsView: React.FC<AdminProductsViewProps> = ({ initialSub
         const mappedProds = prodRes.value.products.map(mapAdminProductFromApi);
         dispatch(setProductsFromApi(mappedProds));
         setLoadedCatalogCount(mappedProds.length);
+        setCatalogReady(true);
       } else {
         const message = prodRes.reason?.message || 'Could not load the full product catalog';
         setCatalogError(message);
@@ -178,6 +184,8 @@ export const AdminProductsView: React.FC<AdminProductsViewProps> = ({ initialSub
             onOpenAddProduct={() => setIsAddProductModalOpen(true)}
             onOpenBulkUpload={() => setIsBulkUploadModalOpen(true)}
             onOpenQuickCategory={handleOpenAddCategory}
+            catalogReady={catalogReady}
+            onOpenArchived={onOpenArchived || (() => setActiveTab('archived'))}
           />
         )}
 
@@ -225,6 +233,7 @@ export const AdminProductsView: React.FC<AdminProductsViewProps> = ({ initialSub
           mode="edit"
           product={editingProduct}
           onClose={() => setEditingProduct(null)}
+          onSuccess={() => { void fetchCatalog(true); }}
         />
       )}
 
@@ -233,7 +242,10 @@ export const AdminProductsView: React.FC<AdminProductsViewProps> = ({ initialSub
         <ProductEditModal
           mode="add"
           onClose={() => setIsAddProductModalOpen(false)}
-          onSuccess={() => setIsAddProductModalOpen(false)}
+          onSuccess={() => {
+            setIsAddProductModalOpen(false);
+            void fetchCatalog(true);
+          }}
         />
       )}
 

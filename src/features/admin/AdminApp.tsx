@@ -382,6 +382,7 @@ export const AdminApp: React.FC<AdminAppProps> = ({ onBackToStore }) => {
             currentTab === 'products-bulkupload' ? 'bulk-upload' :
             currentTab === 'products-archived' || currentTab === 'archived' ? 'archived' : 'all'
           }
+          onOpenArchived={() => handleSelectTab('products-archived')}
         />
       )}
 

@@ -21,16 +21,19 @@ import {
   getWishlistIds, 
   toggleWishlistItem, 
   syncWishlistStorage, 
-  clearWishlistStorage 
+  clearWishlistStorage,
+  parseWishlistLineKey,
+  wishlistLineKey,
 } from '../utils/wishlistStorage';
-import { storefrontWishlistApi, apiClient } from '../api';
+import { storefrontWishlistApi } from '../api';
 import { 
   mapBackendProductToItem, 
-  getCachedProduct, 
-  cacheProduct, 
-  isProductActive 
+  isProductActive,
+  resolveWishlistProductItem,
 } from '../utils/productUtils';
 import { toast } from 'react-hot-toast';
+import { applyStorefrontVariantToItem, productNeedsOptionChoice } from '../utils/storefrontVariants';
+import { StorefrontProductImage } from './StorefrontProductImage';
 
 interface WishlistPageProps {
   onSelectProduct?: (product: ProductItem) => void;
@@ -78,9 +81,9 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
               const prod = item?.product || item;
               if (prod && (prod._id || prod.id || prod.title || prod.name)) {
                 if (isProductActive(prod)) {
-                  const mapped = mapBackendProductToItem(prod);
-                  resolvedMap.set(String(mapped.id), mapped);
-                  if (mapped.slug) resolvedMap.set(String(mapped.slug), mapped);
+                  const variantId = String(item?.variantId?._id || item?.variantId || prod?.variants?.[0]?._id || '');
+                  const mapped = applyStorefrontVariantToItem(mapBackendProductToItem(prod), prod, variantId);
+                  resolvedMap.set(wishlistLineKey(mapped.id, mapped.variantId || variantId), mapped);
                 }
               }
             }
@@ -90,51 +93,32 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
         }
       }
 
-      // 2. Check session cache for remaining IDs
-      for (const id of localIds) {
-        if (resolvedMap.has(id)) continue;
-        const cached = getCachedProduct(id);
-        if (cached && isProductActive(cached)) {
-          resolvedMap.set(String(cached.id), cached);
+      // 2. Resolve remaining IDs from the live product so the saved variant is kept
+      const stillUnresolved = localIds.filter((key) => {
+        if (resolvedMap.has(key)) return false;
+        const { productId, variantId } = parseWishlistLineKey(key);
+        return !resolvedMap.has(wishlistLineKey(productId, variantId || undefined));
+      });
+      for (const key of stillUnresolved) {
+        const mapped = await resolveWishlistProductItem(key);
+        if (mapped && isProductActive(mapped)) {
+          resolvedMap.set(key, mapped);
         }
       }
 
-      // 3. For any remaining unresolved IDs (e.g. MongoDB ObjectIDs or slugs), fetch live catalog
-      const stillUnresolved = localIds.filter((id) => !resolvedMap.has(id));
-      if (stillUnresolved.length > 0) {
-        try {
-          const listRes: any = await apiClient.get('/products/all?limit=250');
-          const rawList = listRes.data?.products || listRes.data?.data || (Array.isArray(listRes.data) ? listRes.data : []);
-          if (Array.isArray(rawList) && rawList.length > 0) {
-            for (const rawP of rawList) {
-              if (!isProductActive(rawP)) continue;
-              const pId = String(rawP._id || rawP.id || '');
-              const pSlug = String(rawP.slug || '');
-              if (
-                stillUnresolved.includes(pId) || 
-                stillUnresolved.includes(pSlug) ||
-                stillUnresolved.some((u) => u.toLowerCase() === pId.toLowerCase() || u.toLowerCase() === pSlug.toLowerCase())
-              ) {
-                const mapped = mapBackendProductToItem(rawP);
-                resolvedMap.set(String(mapped.id), mapped);
-                cacheProduct(mapped);
-              }
-            }
-          }
-        } catch (catalogErr) {
-          console.warn('Could not fetch catalog fallback for wishlist:', catalogErr);
-        }
+      // 3. Keep one row per saved product variant, in the original saved order
+      const finalItems: ProductItem[] = [];
+      const validIds: string[] = [];
+      for (const key of localIds) {
+        const { productId, variantId } = parseWishlistLineKey(key);
+        const mapped = resolvedMap.get(key) || resolvedMap.get(wishlistLineKey(productId, variantId || undefined));
+        if (!mapped || !isProductActive(mapped)) continue;
+        const resolvedKey = wishlistLineKey(mapped.id, mapped.variantId || variantId || undefined);
+        if (validIds.includes(resolvedKey)) continue;
+        finalItems.push(mapped);
+        validIds.push(resolvedKey);
       }
-
-      // 4. Deduplicate items by ID
-      const finalItems = Array.from(new Set(resolvedMap.values())).filter(isProductActive);
       setWishlistItems(finalItems);
-
-      // 5. CRITICAL SYNC:
-      // Synchronize valid IDs with localStorage and Header badge.
-      // If finalItems has 0 items (i.e. stored IDs were stale or deleted),
-      // syncWishlistStorage([]) purges them and clears the header badge to 0!
-      const validIds = finalItems.map((p) => String(p.id));
       syncWishlistStorage(validIds);
 
     } catch (err) {
@@ -164,29 +148,34 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
     };
   }, []);
 
-  const handleRemove = (id: string, e?: React.MouseEvent) => {
+  const handleRemove = (product: ProductItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    const item = wishlistItems.find((it) => String(it.id) === String(id));
-    const slug = item?.slug || item?.title?.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const itemTitle = item?.title && item.title.length > 32 
-      ? `${item.title.slice(0, 32)}...` 
-      : (item?.title || 'Item');
-    toggleWishlistItem(id, slug);
-    const updated = wishlistItems.filter((it) => String(it.id) !== String(id));
+    const lineKey = wishlistLineKey(product.id, product.variantId);
+    const slug = product.slug || product.title?.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const itemTitle = product.title && product.title.length > 32 
+      ? `${product.title.slice(0, 32)}...` 
+      : (product.title || 'Item');
+    toggleWishlistItem(product.id, slug, product.variantId);
+    const updated = wishlistItems.filter((it) => wishlistLineKey(it.id, it.variantId) !== lineKey);
     setWishlistItems(updated);
-    syncWishlistStorage(updated.map((it) => String(it.id)));
+    syncWishlistStorage(updated.map((it) => wishlistLineKey(it.id, it.variantId)));
     toast(`${itemTitle} removed from wishlist`, {
-      id: `wishlist-remove-${id}`,
+      id: `wishlist-remove-${lineKey}`,
       icon: '🤍',
     });
   };
 
   const handleAddToCart = (product: ProductItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (productNeedsOptionChoice(product)) {
+      onSelectProduct?.(product);
+      return;
+    }
     addToCart(product);
-    setAddedItems((prev) => ({ ...prev, [product.id]: true }));
+    const lineKey = wishlistLineKey(product.id, product.variantId);
+    setAddedItems((prev) => ({ ...prev, [lineKey]: true }));
     setTimeout(() => {
-      setAddedItems((prev) => ({ ...prev, [product.id]: false }));
+      setAddedItems((prev) => ({ ...prev, [lineKey]: false }));
     }, 2200);
   };
 
@@ -194,6 +183,10 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
     e?.stopPropagation();
     if (!isAuthenticated()) {
       requireAuth({ message: 'Please log in or register to proceed to checkout' });
+      return;
+    }
+    if (productNeedsOptionChoice(product)) {
+      onSelectProduct?.(product);
       return;
     }
     addToCart(product, 1, { silent: true });
@@ -209,15 +202,29 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
   const handleMoveAllToCart = () => {
     if (!wishlistItems.length) return;
     const newAdded: { [id: string]: boolean } = {};
+    let moved = 0;
+    let needsChoice = 0;
     wishlistItems.forEach((item) => {
+      if (productNeedsOptionChoice(item)) {
+        needsChoice += 1;
+        return;
+      }
       addToCart(item, 1, { silent: true });
       newAdded[item.id] = true;
+      moved += 1;
     });
     setAddedItems(newAdded);
-    setAllMoved(true);
-    toast.success(`Moved all ${wishlistItems.length} items to cart!`, {
-      icon: '🛒',
-    });
+    setAllMoved(moved > 0);
+    if (moved > 0) {
+      toast.success(`Moved ${moved} ${moved === 1 ? 'item' : 'items'} to cart!`, {
+        icon: '🛒',
+      });
+    }
+    if (needsChoice > 0) {
+      toast('Open products with multiple options and choose a variant before adding them.', {
+        icon: '🛒',
+      });
+    }
     setTimeout(() => {
       setAllMoved(false);
     }, 3000);
@@ -226,6 +233,12 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
   const handleProceedToCheckout = () => {
     if (!isAuthenticated()) {
       requireAuth({ message: 'Please log in or register to proceed to checkout' });
+      return;
+    }
+    const blocked = wishlistItems.filter((item) => productNeedsOptionChoice(item));
+    if (blocked.length > 0) {
+      toast.error('Choose options for products with multiple variants before checkout.');
+      onSelectProduct?.(blocked[0]);
       return;
     }
     wishlistItems.forEach((item) => {
@@ -384,11 +397,12 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                 <div className="space-y-3">
                   <AnimatePresence>
                     {filteredItems.map((product) => {
-                      const isAdded = !!addedItems[product.id];
+                      const lineKey = wishlistLineKey(product.id, product.variantId);
+                      const isAdded = !!addedItems[lineKey];
 
                       return (
                         <motion.div
-                          key={product.id}
+                          key={lineKey}
                           layout
                           initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
@@ -401,11 +415,11 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                             onClick={() => onSelectProduct?.(product)}
                             className="relative w-full sm:w-36 h-36 sm:h-auto rounded-lg bg-slate-50 border border-slate-100 overflow-hidden shrink-0 cursor-pointer flex items-center justify-center aspect-square"
                           >
-                            <img
+                            <StorefrontProductImage
                               src={product.image}
                               alt={product.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              loading="lazy"
+                              className="w-full h-full"
+                              imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
                             {product.discountPercentage > 0 && (
                               <span className="absolute top-1.5 left-1.5 bg-[#A44101] text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow-xs">
@@ -421,11 +435,13 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                                 <span className="text-[10px] font-bold text-[#A44101] uppercase tracking-wider">
                                   {product.category}
                                 </span>
+                                {product.reviews > 0 && product.rating > 0 && (
                                 <div className="flex items-center gap-1 bg-amber-50 border border-amber-200/80 px-1.5 py-0.2 rounded text-[11px] font-bold text-amber-900">
                                   <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                                   <span>{product.rating}</span>
                                   <span className="text-slate-400 font-normal">({product.reviews})</span>
                                 </div>
+                                )}
                               </div>
 
                               <h3 
@@ -434,6 +450,9 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                               >
                                 {product.title}
                               </h3>
+                              {product.variantLabel && (
+                                <p className="mt-1 text-[11px] font-semibold text-slate-600">{product.variantLabel}</p>
+                              )}
 
                               <div className="mt-2 flex items-center gap-2">
                                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60">
@@ -502,14 +521,14 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                                   ) : (
                                     <>
                                       <ShoppingCart className="w-3.5 h-3.5 text-navy" />
-                                      <span>Add Cart</span>
+                                      <span>{productNeedsOptionChoice(product) ? 'Choose options' : 'Add Cart'}</span>
                                     </>
                                   )}
                                 </button>
 
                                 <button
                                   type="button"
-                                  onClick={(e) => handleRemove(product.id, e)}
+                                  onClick={(e) => handleRemove(product, e)}
                                   className="p-2 rounded-xl text-slate-400 hover:text-[#A44101] hover:bg-[#A44101]/10 border border-slate-200 transition-colors cursor-pointer shrink-0"
                                   title="Remove item from wishlist"
                                   aria-label="Remove item"
@@ -532,11 +551,12 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                   <AnimatePresence>
                     {filteredItems.map((product) => {
-                      const isAdded = !!addedItems[product.id];
+                      const lineKey = wishlistLineKey(product.id, product.variantId);
+                      const isAdded = !!addedItems[lineKey];
 
                       return (
                         <motion.div
-                          key={product.id}
+                          key={lineKey}
                           layout
                           initial={{ opacity: 0, scale: 0.96 }}
                           animate={{ opacity: 1, scale: 1 }}
@@ -556,11 +576,11 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                                 </span>
                               </div>
                             )}
-                            <img
+                            <StorefrontProductImage
                               src={product.image}
                               alt={product.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                              loading="lazy"
+                              className="w-full h-full"
+                              imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
                             {product.discountPercentage > 0 && (
                               <span className="absolute top-2 left-2 bg-[#A44101] text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow-xs">
@@ -570,7 +590,7 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
 
                             <button
                               type="button"
-                              onClick={(e) => handleRemove(product.id, e)}
+                              onClick={(e) => handleRemove(product, e)}
                               className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/90 hover:bg-[#A44101]/10 text-slate-400 hover:text-[#A44101] shadow-xs border border-slate-200 flex items-center justify-center transition-colors cursor-pointer"
                               title="Remove item"
                             >
@@ -585,10 +605,12 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                                 <span className="font-bold text-[#A44101] uppercase tracking-wider text-[10px]">
                                   {product.category}
                                 </span>
+                                {product.reviews > 0 && product.rating > 0 && (
                                 <div className="flex items-center gap-1 text-slate-800 font-bold text-xs">
                                   <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
                                   <span>{product.rating}</span>
                                 </div>
+                                )}
                               </div>
 
                               <h3 
@@ -597,6 +619,9 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                               >
                                 {product.title}
                               </h3>
+                              {product.variantLabel && (
+                                <p className="mt-1 text-[11px] font-semibold text-slate-600">{product.variantLabel}</p>
+                              )}
                             </div>
 
                             <div className="pt-3 mt-3 border-t border-slate-100">
@@ -636,7 +661,7 @@ export const WishlistPage: React.FC<WishlistPageProps> = ({
                                   ) : (
                                     <>
                                       <ShoppingCart className="w-3.5 h-3.5 text-navy" />
-                                      <span>Add Cart</span>
+                                      <span>{productNeedsOptionChoice(product) ? 'Choose options' : 'Add Cart'}</span>
                                     </>
                                   )}
                                 </button>

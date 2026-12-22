@@ -15,7 +15,8 @@ import { ProductItem } from '../data/storeData';
 import { apiClient } from '../api';
 import { useCart } from '../context/CartContext';
 import { getWishlistIds, toggleWishlistItem } from '../utils/wishlistStorage';
-import { isProductActive } from '../utils/productUtils';
+import { getPublishedProductRating, isProductActive } from '../utils/productUtils';
+import { productNeedsOptionChoice, storefrontCardVariantFields } from '../utils/storefrontVariants';
 import { toast } from 'react-hot-toast';
 
 interface DealsPageProps {
@@ -180,12 +181,13 @@ export const DealsPage: React.FC<DealsPageProps> = ({
                   originalPrice,
                   discountPercentage,
                   image: img,
-                  rating: typeof p.rating === 'number' ? p.rating : (p.rating?.value || 4.8),
-                  reviews: p.soldInfo?.count || 85,
+                  rating: getPublishedProductRating(p).rating,
+                  reviews: getPublishedProductRating(p).reviews,
                   inStock: !isOutOfStockItem,
                   stock: typeof p.stock === 'number' ? p.stock : totalStock,
                   isTopDeal: discountPercentage >= 40,
                   tag: p.appliedTags?.[0] || (discountPercentage >= 50 ? 'MEGA DEAL' : undefined),
+                  ...storefrontCardVariantFields(p),
                 };
               })
               .filter(Boolean) as ProductItem[];
@@ -236,6 +238,10 @@ export const DealsPage: React.FC<DealsPageProps> = ({
   // Add to cart handler
   const handleAddToCart = (prod: ProductItem, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (productNeedsOptionChoice(prod)) {
+      onSelectProduct(prod);
+      return;
+    }
     addToCart(prod, 1);
     setAddedItemIds((prev) => new Set(prev).add(prod.id));
     setTimeout(() => {
@@ -751,7 +757,7 @@ export const DealsPage: React.FC<DealsPageProps> = ({
                           </>
                         ) : (
                           <>
-                            <span>Add to Cart</span>
+                            <span>{productNeedsOptionChoice(prod) ? 'Choose options' : 'Add to Cart'}</span>
                           </>
                         )}
                       </button>

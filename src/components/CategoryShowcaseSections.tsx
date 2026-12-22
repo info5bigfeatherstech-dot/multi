@@ -27,7 +27,8 @@ import {
 import { ProductItem } from '../data/storeData';
 import { useCart } from '../context/CartContext';
 import { storefrontProductsApi } from '../api';
-import { isProductActive, getDeterministicRating } from '../utils/productUtils';
+import { getPublishedProductRating, isProductActive } from '../utils/productUtils';
+import { productNeedsOptionChoice, storefrontCardVariantFields } from '../utils/storefrontVariants';
 import { sortCategoriesByCanonicalSequence } from '../utils/categorySequence';
 
 export interface CategorySectionDefinition {
@@ -172,6 +173,10 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
   });
 
   const handleAddToCart = (product: ProductItem) => {
+    if (productNeedsOptionChoice(product)) {
+      onProductClick?.(product);
+      return;
+    }
     addToCart(product);
     setAddedItemIds((prev) => ({ ...prev, [product.id]: true }));
     setTimeout(() => {
@@ -214,19 +219,9 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
       );
 
       const catName = p.category ? (typeof p.category === 'string' ? p.category : p.category.name || p.category.slug || '') : '';
-      const rInfo = getDeterministicRating(p._id || p.id || p.title || p.name || '');
-      const rawRating = typeof p.rating?.value === 'number' && p.rating.value > 0
-        ? p.rating.value
-        : (typeof p.rating === 'number' && p.rating > 0
-            ? p.rating
-            : (p.reviewSummary?.average && p.reviewSummary.average > 0 ? p.reviewSummary.average : rInfo.rating));
-      const ratingVal = Number(rawRating.toFixed(1));
-      const reviewsCount = Number(
-        (typeof p.rating?.count === 'number' && p.rating.count > 0 ? p.rating.count : undefined) ??
-        (typeof p.reviews === 'number' && p.reviews > 0 ? p.reviews : undefined) ??
-        (typeof p.reviewSummary?.count === 'number' && p.reviewSummary.count > 0 ? p.reviewSummary.count : undefined) ??
-        rInfo.reviews
-      );
+      const publishedRating = getPublishedProductRating(p);
+      const ratingVal = publishedRating.rating;
+      const reviewsCount = publishedRating.reviews;
 
       return {
         id: p._id || p.id,
@@ -252,6 +247,7 @@ export const CategoryShowcaseSections: React.FC<CategoryShowcaseSectionsProps> =
         stock: typeof p.stock === 'number' ? p.stock : (Array.isArray(p.variants) && p.variants.length > 0 ? p.variants.reduce((s: number, v: any) => s + Number(v.inventory?.quantity ?? v.stock ?? 0), 0) : undefined),
         tag: p.appliedTags?.[0] || p.tag,
         isTopDeal: discountPercentage >= 50,
+        ...storefrontCardVariantFields(p),
       };
     };
 
@@ -732,7 +728,7 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
                     (product.slug && ci.slug === product.slug)
                 );
                 const cartQty = matchedCartItem?.qty ?? 0;
-                const isInCart = cartQty > 0;
+                const isInCart = !productNeedsOptionChoice(product) && cartQty > 0;
 
                 return (
                   <article
@@ -893,7 +889,7 @@ const CategoryShowcaseRow: React.FC<CategoryShowcaseRowProps> = ({
                             ) : (
                               <>
                                 <ShoppingCart className="w-3.5 h-3.5 text-white" />
-                                <span>Add to Cart</span>
+                                <span>{productNeedsOptionChoice(product) ? 'Choose options' : 'Add to Cart'}</span>
                               </>
                             )}
                           </button>

@@ -14,6 +14,8 @@ import { useAppDispatch, useAppSelector } from '../../../../store/hooks';
 import { AdminProduct, restoreProduct } from '../../../../store/adminProductsSlice';
 import { adminProductsApi } from '../../../../api/adminApi';
 import { fetchAllArchivedAdminProducts, mapAdminProductFromApi } from '../../adminCatalogLoader';
+import { displayProductImage, PRODUCT_IMAGE_PLACEHOLDER } from '../../productImageUpload';
+import { adminProductDisplayName, adminProductIdentitySearchText } from '../../adminProductIdentity';
 import { toast } from 'react-hot-toast';
 
 const getCategoryLabel = (cat: any): string => {
@@ -112,7 +114,7 @@ export const ArchivedProductsTab: React.FC<ArchivedProductsTabProps> = () => {
       setArchivedProducts((prev) => prev.filter((p) => p.id !== product.id));
       setSelectedIds((prev) => prev.filter((id) => id !== product.id));
 
-      toast.success(`"${product.title}" restored back to active catalog!`);
+      toast.success(`"${adminProductDisplayName(product)}" restored back to active catalog!`);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to restore product');
     } finally {
@@ -158,14 +160,14 @@ export const ArchivedProductsTab: React.FC<ArchivedProductsTabProps> = () => {
   // Filtered Products
   const filteredProducts = useMemo(() => {
     return archivedProducts.filter((p) => {
-      const titleStr = (typeof p.title === 'string' ? p.title : ((p as any).name || '')).toLowerCase();
+      const identityStr = adminProductIdentitySearchText(p);
       const skuStr = (p.sku || '').toLowerCase();
       const catStr = getCategoryLabel(p.category).toLowerCase();
       const q = searchQuery.toLowerCase().trim();
 
       const matchSearch =
         q === '' ||
-        titleStr.includes(q) ||
+        identityStr.includes(q) ||
         skuStr.includes(q) ||
         catStr.includes(q);
 
@@ -285,7 +287,7 @@ export const ArchivedProductsTab: React.FC<ArchivedProductsTabProps> = () => {
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search archived products by title, SKU, category..."
+            placeholder="Search archived products by name, SKU, category..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-navy focus:outline-none focus:border-[#A44101] transition-colors"
@@ -408,20 +410,16 @@ export const ArchivedProductsTab: React.FC<ArchivedProductsTabProps> = () => {
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           <img
-                            src={
-                              product.image ||
-                              'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=150&q=80'
-                            }
-                            alt={product.title}
+                            src={displayProductImage(product.image)}
+                            alt={adminProductDisplayName(product)}
                             className="w-10 h-10 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
                             onError={(e) => {
-                              (e.target as HTMLImageElement).src =
-                                'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?auto=format&fit=crop&w=150&q=80';
+                              (e.target as HTMLImageElement).src = PRODUCT_IMAGE_PLACEHOLDER;
                             }}
                           />
                           <div className="min-w-0 max-w-xs">
                             <h4 className="font-bold text-navy truncate">
-                              {product.title}
+                              {adminProductDisplayName(product)}
                             </h4>
                             <span className="text-[11px] text-slate-400 font-mono block truncate">
                               /{product.slug || product.sku}

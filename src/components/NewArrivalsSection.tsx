@@ -18,7 +18,8 @@ import { useCart } from '../context/CartContext';
 import { getWishlistIds, toggleWishlistItem } from '../utils/wishlistStorage';
 import { apiClient } from '../api';
 import { toast } from 'react-hot-toast';
-import { getDeterministicRating } from '../utils/productUtils';
+import { getPublishedProductRating } from '../utils/productUtils';
+import { productNeedsOptionChoice, storefrontCardVariantFields } from '../utils/storefrontVariants';
 import { DiyaGlow } from './diwali/DiyaGlow';
 
 interface NewArrivalsSectionProps {
@@ -102,19 +103,9 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
               (originalPrice > currentPrice ? Math.round(((originalPrice - currentPrice) / originalPrice) * 100) : 0)
             );
 
-            const rInfo = getDeterministicRating(p._id || p.id || p.title || p.name || '');
-            const rawRating = typeof p.rating?.value === 'number' && p.rating.value > 0 
-              ? p.rating.value 
-              : (typeof p.rating === 'number' && p.rating > 0 
-                  ? p.rating 
-                  : (p.reviewSummary?.average && p.reviewSummary.average > 0 ? p.reviewSummary.average : rInfo.rating));
-            const rating = Number(rawRating.toFixed(1));
-            const reviews = Number(
-              (typeof p.rating?.count === 'number' && p.rating.count > 0 ? p.rating.count : undefined) ??
-              (typeof p.reviews === 'number' && p.reviews > 0 ? p.reviews : undefined) ??
-              (typeof p.reviewSummary?.count === 'number' && p.reviewSummary.count > 0 ? p.reviewSummary.count : undefined) ??
-              rInfo.reviews
-            );
+            const publishedRating = getPublishedProductRating(p);
+            const rating = publishedRating.rating;
+            const reviews = publishedRating.reviews;
 
             const totalStock = Array.isArray(p.variants) && p.variants.length > 0
               ? p.variants.reduce((sum: number, v: any) => {
@@ -138,6 +129,7 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
               inStock: !isOutOfStockItem,
               stock: typeof p.stock === 'number' ? p.stock : totalStock,
               tag: p.appliedTags?.[0] || p.tag,
+              ...storefrontCardVariantFields(p),
             });
           });
 
@@ -161,6 +153,10 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
 
   const handleAddToCart = (product: ProductItem, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    if (productNeedsOptionChoice(product)) {
+      onProductClick?.(product);
+      return;
+    }
     addToCart(product);
     setAddedItemIds((prev) => ({ ...prev, [product.id]: true }));
     setTimeout(() => {
@@ -305,7 +301,7 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
                 (product.slug && ci.slug === product.slug)
             );
             const cartQty = matchedCartItem?.qty ?? 0;
-            const isInCart = cartQty > 0;
+            const isInCart = !productNeedsOptionChoice(product) && cartQty > 0;
 
             return (
               <motion.div
@@ -483,7 +479,7 @@ export const NewArrivalsSection: React.FC<NewArrivalsSectionProps> = ({
                         ) : (
                           <>
                             <ShoppingCart className="w-3.5 h-3.5" />
-                            <span>Add to Cart</span>
+                            <span>{productNeedsOptionChoice(product) ? 'Choose options' : 'Add to Cart'}</span>
                           </>
                         )}
                       </button>

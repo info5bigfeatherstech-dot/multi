@@ -421,6 +421,24 @@ export const adminProductsApi = {
       throw new Error(normalizeApiError(err));
     }
   },
+  addVariant: async (slug: string, payload: Record<string, any>) => {
+    try {
+      const res = await apiClient.post(`/admin/products/${encodeURIComponent(slug)}/variants`, payload);
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
+  deleteVariant: async (slug: string, productCode: string) => {
+    try {
+      const res = await apiClient.delete(`/admin/products/${encodeURIComponent(slug)}/variants`, {
+        data: { productCode },
+      });
+      return res.data?.data || res.data;
+    } catch (err) {
+      throw new Error(normalizeApiError(err));
+    }
+  },
   archive: async (slug: string) => {
     try {
       const res = await apiClient.delete(`/admin/products/${encodeURIComponent(slug)}`);
@@ -648,7 +666,10 @@ export const adminLabelsApi = {
   getAll: async (params?: { activeOnly?: boolean; search?: string }) => {
     try {
       const res = await apiClient.get("/admin/product-labels", { params });
-      return res.data?.data || res.data || [];
+      const payload = res.data?.data || res.data || [];
+      if (Array.isArray(payload)) return payload;
+      if (Array.isArray(payload?.labels)) return payload.labels;
+      return [];
     } catch (err) {
       throw new Error(normalizeApiError(err));
     }

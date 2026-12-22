@@ -20,15 +20,11 @@ import { isAuthenticated, requireAuth } from '../../../utils/authGuard';
 interface ProductReviewsSectionProps {
   productId: string;
   productTitle?: string;
-  productRating?: number;
-  productReviewsCount?: number;
 }
 
 export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
   productId,
   productTitle: _productTitle = 'this product',
-  productRating,
-  productReviewsCount,
 }) => {
   const isAuth = isAuthenticated();
   
@@ -61,7 +57,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
     ? summary.count 
     : (summary?.reviewCount !== undefined && summary.reviewCount > 0 
         ? summary.reviewCount 
-        : (reviews.length > 0 ? reviews.length : (productReviewsCount && productReviewsCount > 0 ? productReviewsCount : 0)));
+        : (reviews.length > 0 ? reviews.length : 0));
 
   const rawAvg = summary?.average !== undefined && summary.average !== null && summary.average > 0
     ? Number(summary.average)
@@ -69,9 +65,11 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
         ? Number(summary.averageRating)
         : (reviews.length > 0
             ? (reviews.reduce((sum, r) => sum + (r.rating || 0), 0) / reviews.length)
-            : (productRating && productRating > 0 ? productRating : 0)));
+            : 0));
 
-  const averageRating = rawAvg > 0 ? rawAvg.toFixed(1) : (productRating && productRating > 0 ? productRating.toFixed(1) : '0.0');
+  const averageRating = rawAvg > 0 ? rawAvg.toFixed(1) : '0.0';
+  const hasPublishedReviews = totalReviewCount > 0;
+  const showReviewsList = isLoading || displayReviews.length > 0 || selectedStarFilter !== null;
 
   // Distribution calculation: uses summary distribution or calculates from reviews
   const distribution = useMemo(() => {
@@ -251,74 +249,78 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
         {/* =========================================================================
             1. CUSTOMER REVIEWS & WRITE A REVIEW CARD (matching user reference)
            ========================================================================= */}
-        <div className="lg:col-span-5 bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-5">
+        <div className={`${showReviewsList ? 'lg:col-span-5' : 'lg:col-span-12'} bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-5`}>
           {/* Header */}
           <h3 className="text-base sm:text-lg font-bold text-navy">
             Customer reviews
           </h3>
 
-          {/* Rating Summary Line: 4.6 ★★★★★ 186 ratings */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-2xl sm:text-3xl font-extrabold text-navy tracking-tight">
-              {averageRating}
-            </span>
-            <div className="flex items-center text-amber-400">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <Star 
-                  key={star} 
-                  className={`w-4 h-4 ${
-                    star <= Math.round(Number(averageRating))
-                      ? 'fill-amber-400 text-amber-400' 
-                      : 'text-slate-200'
-                  }`} 
-                />
-              ))}
-            </div>
-            <span className="text-xs text-slate-500 font-medium">
-              {totalReviewCount > 0 ? `${totalReviewCount} ratings` : '0 ratings'}
-            </span>
-          </div>
-
-          {/* Star Breakdown Progress Bars */}
-          <div className="space-y-2 pt-1">
-            {[5, 4, 3, 2, 1].map((star) => {
-              const count = distribution[String(star)] || 0;
-              const pct = totalReviewCount > 0 ? Math.round((count / totalReviewCount) * 100) : 0;
-              const isSelected = selectedStarFilter === star;
-
-              return (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => setSelectedStarFilter(isSelected ? null : star)}
-                  className={`w-full group flex items-center gap-3 py-1 px-1.5 rounded-lg text-left transition-all cursor-pointer ${
-                    isSelected ? 'bg-orange-50/80 font-bold' : 'hover:bg-slate-50'
-                  }`}
-                  title={`Filter by ${star} star reviews (${count})`}
-                >
-                  <span className="w-12 text-xs text-slate-600 font-medium shrink-0">
-                    {star} star
-                  </span>
-
-                  <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/50">
-                    <div 
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        isSelected ? 'bg-[#A44101]' : 'bg-amber-400 group-hover:bg-amber-500'
-                      }`}
-                      style={{ width: `${pct}%` }}
+          {hasPublishedReviews && (
+            <>
+              {/* Rating Summary Line: 4.6 ★★★★★ 186 ratings */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-2xl sm:text-3xl font-extrabold text-navy tracking-tight">
+                  {averageRating}
+                </span>
+                <div className="flex items-center text-amber-400">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star 
+                      key={star} 
+                      className={`w-4 h-4 ${
+                        star <= Math.round(Number(averageRating))
+                          ? 'fill-amber-400 text-amber-400' 
+                          : 'text-slate-200'
+                      }`} 
                     />
-                  </div>
+                  ))}
+                </div>
+                <span className="text-xs text-slate-500 font-medium">
+                  {`${totalReviewCount} ratings`}
+                </span>
+              </div>
 
-                  <span className="w-10 text-right text-xs text-slate-500 font-medium shrink-0">
-                    {pct}%
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+              {/* Star Breakdown Progress Bars */}
+              <div className="space-y-2 pt-1">
+                {[5, 4, 3, 2, 1].map((star) => {
+                  const count = distribution[String(star)] || 0;
+                  const pct = totalReviewCount > 0 ? Math.round((count / totalReviewCount) * 100) : 0;
+                  const isSelected = selectedStarFilter === star;
 
-          {/* Divider */}
-          <hr className="border-slate-200" />
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setSelectedStarFilter(isSelected ? null : star)}
+                      className={`w-full group flex items-center gap-3 py-1 px-1.5 rounded-lg text-left transition-all cursor-pointer ${
+                        isSelected ? 'bg-orange-50/80 font-bold' : 'hover:bg-slate-50'
+                      }`}
+                      title={`Filter by ${star} star reviews (${count})`}
+                    >
+                      <span className="w-12 text-xs text-slate-600 font-medium shrink-0">
+                        {star} star
+                      </span>
+
+                      <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden border border-slate-200/50">
+                        <div 
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            isSelected ? 'bg-[#A44101]' : 'bg-amber-400 group-hover:bg-amber-500'
+                          }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+
+                      <span className="w-10 text-right text-xs text-slate-500 font-medium shrink-0">
+                        {pct}%
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Divider */}
+              <hr className="border-slate-200" />
+            </>
+          )}
 
           {/* WRITE A REVIEW INLINE BOX */}
           {myReview ? (
@@ -432,6 +434,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
         {/* =========================================================================
             2. RIGHT COLUMN: REVIEWS FILTER & LIST
            ========================================================================= */}
+        {showReviewsList && (
         <div className="lg:col-span-7 space-y-6">
 
           {/* Filter Bar */}
@@ -590,41 +593,22 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
           )}
 
           {/* Empty State */}
-          {!isLoading && filteredReviews.length === 0 && (
+          {!isLoading && filteredReviews.length === 0 && selectedStarFilter !== null && (
             <div className="text-center py-12 px-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-3">
               <div className="w-12 h-12 rounded-2xl bg-orange-50 text-[#A44101] flex items-center justify-center mx-auto">
                 <MessageSquare className="w-6 h-6" />
               </div>
               <h3 className="text-base font-extrabold text-navy">
-                {selectedStarFilter !== null
-                  ? `No ${selectedStarFilter}-star reviews yet`
-                  : 'No reviews yet'}
+                {`No ${selectedStarFilter}-star reviews yet`}
               </h3>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                {selectedStarFilter !== null
-                  ? 'Try selecting a different star filter or show all reviews.'
-                  : 'Be the first customer to share your thoughts and help others make great choices.'}
+                Try selecting a different star filter or show all reviews.
               </p>
-              {!myReview && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const el = document.getElementById('write-review-input');
-                    if (el) {
-                      el.focus();
-                      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                  }}
-                  className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#A44101] text-white text-xs font-bold hover:bg-[#8C3701] cursor-pointer shadow-xs active:scale-98"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Write the First Review</span>
-                </button>
-              )}
             </div>
           )}
 
         </div>
+        )}
       </div>
 
       {/* =========================================================================

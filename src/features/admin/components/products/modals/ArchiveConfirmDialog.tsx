@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useAppDispatch } from '../../../../../store/hooks';
 import { archiveProduct, deleteProduct, AdminProduct } from '../../../../../store/adminProductsSlice';
 import { adminProductsApi } from '../../../../../api/adminIndex';
+import { adminProductDisplayName } from '../../../adminProductIdentity';
 
 interface ArchiveConfirmDialogProps {
   product: AdminProduct;
@@ -39,7 +40,7 @@ export const ArchiveConfirmDialog: React.FC<ArchiveConfirmDialogProps> = ({ prod
       }
     })();
     dispatch(archiveProduct(product.id));
-    toast.success(`Product "${product.title}" archived successfully.`);
+    toast.success(`Product "${adminProductDisplayName(product)}" archived successfully.`);
     onClose();
   };
 
@@ -55,7 +56,7 @@ export const ArchiveConfirmDialog: React.FC<ArchiveConfirmDialogProps> = ({ prod
       }
     })();
     dispatch(deleteProduct(product.id));
-    toast.success(`Product "${product.title}" permanently deleted.`);
+    toast.success(`Product "${adminProductDisplayName(product)}" permanently deleted.`);
     onClose();
   };
 
@@ -95,7 +96,7 @@ export const ArchiveConfirmDialog: React.FC<ArchiveConfirmDialogProps> = ({ prod
         {/* Content */}
         <div className="p-5 space-y-3 text-xs text-slate-600 leading-relaxed">
           <p>
-            Are you sure you want to archive <span className="font-bold text-slate-900">"{product.title}"</span>?
+            Are you sure you want to archive <span className="font-bold text-slate-900">"{adminProductDisplayName(product)}"</span>?
           </p>
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 space-y-1">
             <p>• <strong>Archive</strong>: Hides the product from customer storefront but retains all order history and sales reports.</p>
