@@ -39,9 +39,13 @@ import {
   resolveCustomerCheckoutState,
 } from "../utils/customerCheckoutPayment";
 import {
-  isProductReturnInfo,
   resolveCustomerOrderPaymentDisplay,
 } from "../utils/customerOrderPaymentDisplay";
+import {
+  customerStatusBadgeClass,
+  customerStatusStep,
+  mapCustomerOrderStatus,
+} from "../utils/customerOrderStatus";
 import { CustomerOrderPaymentChips } from "./profile/CustomerOrderPaymentChips";
 import {
   persistUserPhone,
@@ -415,7 +419,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   // Orders State strictly fetched from live API - NO DUMMY ORDERS
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
+  const [isLoadingMoreOrders, setIsLoadingMoreOrders] = useState(false);
   const [ordersError, setOrdersError] = useState<string | null>(null);
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [ordersTotal, setOrdersTotal] = useState(0);
+  const [ordersHasMore, setOrdersHasMore] = useState(false);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -559,10 +567,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
   const hasLoadedOrdersRef = useRef(false);
 
-    const loadOrders = useCallback(async (force = false) => {
-    if (hasLoadedOrdersRef.current && !force) return;
-    const showFullLoader = !hasLoadedOrdersRef.current;
-    hasLoadedOrdersRef.current = true;
+    const loadOrders = useCallback(async (force = false, page = 1) => {
+    const append = page > 1;
+    if (!append && hasLoadedOrdersRef.current && !force) return;
+    const showFullLoader = !append && !hasLoadedOrdersRef.current;
+    if (!append) hasLoadedOrdersRef.current = true;
+    if (append) setIsLoadingMoreOrders(true);
 
     // 3. Clean out legacy dummy mock orders from storage
     try {
@@ -580,13 +590,20 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
     // 4. Fetch Live Orders from Backend API
     if (showFullLoader) setIsLoadingOrders(true);
-    setOrdersError(null);
+    if (!append) setOrdersError(null);
     storefrontCheckoutApi
-      .getMyOrders()
+      .getMyOrders(page, 20)
       .then((ordersRes) => {
         const orderList = Array.isArray(ordersRes)
           ? ordersRes
           : ordersRes?.orders || ordersRes?.items || ordersRes?.data || [];
+        const pagination = ordersRes?.pagination || {};
+        const totalFromApi = Number(
+          pagination.total ?? ordersRes?.total ?? orderList.length,
+        );
+        setOrdersPage(Number(pagination.page || page) || page);
+        setOrdersTotal(Number.isFinite(totalFromApi) ? totalFromApi : orderList.length);
+        setOrdersHasMore(Boolean(pagination.hasNextPage));
 
         // Check local storage for session orders to enrich data if backend items are minimal
         let localOrdersMap: Record<string, any> = {};
@@ -611,39 +628,19 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               {};
 
             const checkoutState = resolveCustomerCheckoutState(o);
-            const status =
-              o.orderStatus || o.status || local.status || "Pending";
-            let statusColor =
-              "text-[#A44101] bg-[#A44101]/10 border-[#A44101]/25";
-            let trackingStep = 1;
+            const publicStatus = mapCustomerOrderStatus(
+              o.orderStatus || o.status || local.status || "Pending",
+            );
+            let statusColor = customerStatusBadgeClass(publicStatus);
+            let trackingStep = customerStatusStep(publicStatus);
 
-            let displayStatus = status;
-            const s = String(status).toLowerCase();
+            let displayStatus: string = publicStatus;
             if (checkoutState.paymentPending) {
               displayStatus = checkoutState.customerStatusLabel || "Payment pending";
               statusColor = checkoutState.canRetryPayment
                 ? "text-amber-800 bg-amber-50 border-amber-300"
                 : "text-slate-700 bg-slate-100 border-slate-300";
               trackingStep = 0;
-            } else if (s.includes("return") || isProductReturnInfo(o.returnInfo)) {
-              const rStatus = o.returnInfo?.status
-                ? String(o.returnInfo.status).replace("_", " ")
-                : "Return Requested";
-              displayStatus = `Return: ${rStatus}`;
-              statusColor = "text-amber-800 bg-amber-50 border-amber-300";
-              trackingStep = 4;
-            } else if (s.includes("deliver")) {
-              statusColor = "text-emerald-700 bg-emerald-50 border-emerald-200";
-              trackingStep = 4;
-            } else if (s.includes("out for delivery")) {
-              statusColor = "text-blue-700 bg-blue-50 border-blue-200";
-              trackingStep = 3;
-            } else if (s.includes("ship")) {
-              statusColor = "text-sky-700 bg-sky-50 border-sky-200";
-              trackingStep = 2;
-            } else if (s.includes("cancel")) {
-              statusColor = "text-rose-700 bg-rose-50 border-rose-200";
-              trackingStep = 1;
             }
 
             // Extract pricing details
@@ -769,7 +766,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   i.thumbnail?.url ||
                   (typeof i.thumbnail === "string" ? i.thumbnail : null);
 
-                const rawImage = variantImg || prodImg || directImg || "";
+                const rawImage =
+                  variantImg ||
+                  prodImg ||
+                  directImg ||
+                  i.thumbnailUrl ||
+                  "";
                 const image = isPlaceholderProductImage(rawImage) ? "" : rawImage;
                 const price = Number(
                   (i.priceSnapshot?.sale || i.priceSnapshot?.base) ??
@@ -812,35 +814,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
             const items = extractItemsFromApi(rawItems);
 
-            const rawEst =
-              o.shipmentInfo?.estimatedDelivery ||
-              o.estimatedDelivery ||
-              o.shipping?.estimatedDelivery ||
-              o.shippingSnapshot?.estimatedDelivery;
-            let resolvedEta = "";
+            let resolvedEta: string = publicStatus;
             if (checkoutState.paymentPending) {
               resolvedEta = checkoutState.canRetryPayment
                 ? "Complete payment to place this order"
                 : "Payment window ended";
-            } else if (rawEst) {
-              const d = new Date(rawEst);
-              resolvedEta = !isNaN(d.getTime())
-                ? `Delivery Expected: ${d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}`
-                : `Delivery Expected: ${rawEst}`;
-            } else if (o.shippingSnapshot?.etaLabel) {
-              resolvedEta = o.shippingSnapshot.etaLabel;
-            } else if (o.shippingSnapshot?.estimatedDays && o.createdAt) {
-              const d = new Date(
-                new Date(o.createdAt).getTime() +
-                  Number(o.shippingSnapshot.estimatedDays) * 86400000,
-              );
-              resolvedEta = `Delivery Expected: ${d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}`;
-            } else if (s.includes("deliver")) {
-              resolvedEta = "Delivered";
-            } else if (s.includes("cancel")) {
-              resolvedEta = "Cancelled";
-            } else {
-              resolvedEta = "Awaiting Dispatch";
             }
 
             return {
@@ -890,7 +868,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   ? "Pending"
                   : o.paymentStatus ||
                     o.payment?.status ||
-                    (s.includes("pending") ? "Pending" : "Completed"),
+                    (publicStatus === "Pending" ? "Pending" : "Completed"),
               customerPaymentDisplay: resolveCustomerOrderPaymentDisplay(o),
               customerCheckout: checkoutState,
               canRetryPayment: checkoutState.canRetryPayment,
@@ -910,155 +888,37 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               raw: o,
             };
           });
-          setOrders(mapped);
-
-          // Fetch full live order details from API for each order to get real product images and names
-          orderList.forEach((o: any) => {
-            const oId = o.orderId || o.orderNumber || o.id;
-            if (!oId) return;
-            storefrontCheckoutApi
-              .getOrderDetails(oId)
-              .then((res) => {
-                const detail = res?.order || res?.data || res;
-                const detailItems =
-                  detail?.items || detail?.orderItems || detail?.products || [];
-                if (Array.isArray(detailItems) && detailItems.length > 0) {
-                  const parsed = detailItems.map((i: any, idx: number) => {
-                    const prod =
-                      typeof i.productId === "object" && i.productId !== null
-                        ? i.productId
-                        : typeof i.product === "object" && i.product !== null
-                          ? i.product
-                          : {};
-
-                    const title =
-                      prod.name ||
-                      prod.title ||
-                      i.productTitle ||
-                      i.title ||
-                      i.name ||
-                      "Store Item";
-
-                    const matchingVariant = Array.isArray(prod.variants)
-                      ? prod.variants.find(
-                          (v: any) =>
-                            String(v._id || v.id) === String(i.variantId),
-                        ) || prod.variants[0]
-                      : null;
-
-                    const variantImg =
-                      matchingVariant?.images?.[0]?.url ||
-                      (typeof matchingVariant?.images?.[0] === "string"
-                        ? matchingVariant?.images?.[0]
-                        : null) ||
-                      matchingVariant?.image?.url ||
-                      matchingVariant?.image;
-
-                    const prodImg =
-                      (Array.isArray(prod.images)
-                        ? prod.images[0]?.url ||
-                          (typeof prod.images[0] === "string"
-                            ? prod.images[0]
-                            : null)
-                        : null) ||
-                      prod.cardImage?.url ||
-                      prod.image?.url ||
-                      (typeof prod.image === "string" ? prod.image : null);
-
-                    const directImg =
-                      i.image?.url ||
-                      (typeof i.image === "string" ? i.image : null) ||
-                      (Array.isArray(i.images)
-                        ? i.images[0]?.url ||
-                          (typeof i.images[0] === "string" ? i.images[0] : null)
-                        : null) ||
-                      i.thumbnail?.url ||
-                      (typeof i.thumbnail === "string" ? i.thumbnail : null);
-
-                    const rawImage = variantImg || prodImg || directImg || "";
-                    const image = isPlaceholderProductImage(rawImage) ? "" : rawImage;
-                    const price = Number(
-                      (i.priceSnapshot?.sale || i.priceSnapshot?.base) ??
-                        i.price ??
-                        i.salePrice ??
-                        i.unitPrice ??
-                        i.currentPrice ??
-                        prod.price ??
-                        0,
-                    );
-                    const qty = Number(i.quantity ?? i.qty ?? i.count ?? 1);
-                    const category =
-                      prod.category?.name || prod.category || i.category || "";
-
-                    return {
-                      id:
-                        i.productId?._id ||
-                        i.productId?.id ||
-                        i.productId ||
-                        i.id ||
-                        `item-${idx}`,
-                      title,
-                      image,
-                      price,
-                      qty,
-                      category,
-                      productCode: String(i.productCode || matchingVariant?.productCode || i.sku || matchingVariant?.sku || "").trim(),
-                    };
-                  });
-
-                  if (parsed.length > 0) {
-                    const detailStatus = String(
-                      detail?.orderStatus || detail?.status || "",
-                    ).toLowerCase();
-                    const detailCheckout = resolveCustomerCheckoutState(detail);
-                    setOrders((prev) =>
-                      prev.map((ord) => {
-                        const sameOrder =
-                          ord.id === oId ||
-                          ord.orderId === oId ||
-                          (o._id && ord._id === o._id);
-                        if (!sameOrder) return ord;
-                        const nextStatus = detailCheckout.paymentPending
-                          ? detailCheckout.customerStatusLabel || "Payment pending"
-                          : detail?.orderStatus || detail?.status || ord.status;
-                        return {
-                          ...ord,
-                          items: parsed,
-                          itemCount: parsed.length,
-                          status: nextStatus,
-                          statusColor: detailStatus.includes("cancel")
-                            ? "text-rose-700 bg-rose-50 border-rose-200"
-                            : ord.statusColor,
-                          eta: detailStatus.includes("cancel")
-                            ? "Cancelled"
-                            : ord.eta,
-                          paymentStatus:
-                            detail?.paymentStatus || ord.paymentStatus,
-                          customerPaymentDisplay:
-                            resolveCustomerOrderPaymentDisplay(detail),
-                          customerCheckout: detailCheckout,
-                          returnInfo: detail?.returnInfo || ord.returnInfo,
-                          raw: { ...(ord.raw || {}), ...detail },
-                        };
-                      }),
-                    );
-                  }
-                }
-              })
-              .catch(() => {});
+          setOrders((prev) => {
+            if (!append) return mapped;
+            const seen = new Set(prev.map((ord) => String(ord.orderId || ord.id)));
+            const next = mapped.filter(
+              (ord) => !seen.has(String(ord.orderId || ord.id)),
+            );
+            return [...prev, ...next];
           });
-        } else {
+        } else if (!append) {
           // Live API is the source of truth. Do not resurrect hidden unpaid checkouts from localStorage.
           setOrders([]);
+          setOrdersTotal(0);
+          setOrdersHasMore(false);
         }
       })
       .catch((err) => {
         console.warn("Orders API error:", err);
-        setOrders([]);
-        setOrdersError("Unable to load orders at this time");
+        const message = err instanceof Error ? err.message : String(err || "");
+        const rateLimited = /too many order requests/i.test(message);
+        setOrdersError(
+          rateLimited
+            ? "Too many order requests, please wait a moment"
+            : "Unable to load orders at this time",
+        );
+        if (!append) {
+          setOrders((prev) => (prev.length > 0 ? prev : []));
+        }
       })
       .finally(() => {
         setIsLoadingOrders(false);
+        setIsLoadingMoreOrders(false);
       });
 
   }, []);
@@ -1532,7 +1392,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               </div>
               {hasLoadedOrdersRef.current ? (
                 <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/20 text-current">
-                  {isLoadingOrders ? "..." : orders.length}
+                  {isLoadingOrders ? "..." : ordersTotal || orders.length}
                 </span>
               ) : null}
             </button>
@@ -1722,8 +1582,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     <span className="text-xs text-navy bg-slate-100 px-2.5 py-1 rounded-full font-bold border border-slate-200">
                       {isLoadingOrders
                         ? "Checking status..."
-                        : orders.length > 0
-                          ? `${orders.length} Order${orders.length === 1 ? "" : "s"}`
+                        : (ordersTotal || orders.length) > 0
+                          ? `${ordersTotal || orders.length} Order${(ordersTotal || orders.length) === 1 ? "" : "s"}`
                           : "0 Orders"}
                     </span>
                   </div>
@@ -1745,7 +1605,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                       </div>
                       <div className="max-w-md mx-auto space-y-1">
                         <h3 className="text-base font-bold text-navy">
-                          No Orders Found
+                          {ordersError ? "Could not load orders" : "No Orders Found"}
                         </h3>
                         <p className="text-xs text-slate-500">
                           {ordersError
@@ -1754,18 +1614,40 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                         </p>
                       </div>
                       <div>
-                        <button
-                          type="button"
-                          onClick={onBackToHome}
-                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-navy hover:bg-navy-light text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
-                        >
-                          <ShoppingBag className="w-4 h-4" />
-                          <span>Start Shopping</span>
-                        </button>
+                        {ordersError ? (
+                          <button
+                            type="button"
+                            onClick={() => loadOrders(true)}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-navy hover:bg-navy-light text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                          >
+                            Try again
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={onBackToHome}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-navy hover:bg-navy-light text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                          >
+                            <ShoppingBag className="w-4 h-4" />
+                            <span>Start Shopping</span>
+                          </button>
+                        )}
                       </div>
                     </div>
                   ) : (
                     <div className="space-y-5">
+                      {ordersError ? (
+                        <div className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs font-bold flex items-center justify-between gap-3">
+                          <span>{ordersError}</span>
+                          <button
+                            type="button"
+                            onClick={() => loadOrders(true)}
+                            className="px-3 py-1.5 rounded-lg bg-navy text-white text-[11px] font-bold"
+                          >
+                            Retry
+                          </button>
+                        </div>
+                      ) : null}
                       {orders.map((order) => {
                         const displayItems =
                           order.items && order.items.length > 0
@@ -1892,11 +1774,15 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                                     </p>
                                   )}
                                   <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-500">
-                                    <span className="flex items-center gap-1 text-slate-600 font-medium">
-                                      <Truck className="w-3.5 h-3.5 text-slate-400" />
-                                      <span>{order.eta}</span>
-                                    </span>
-                                    <span>•</span>
+                                    {order.eta ? (
+                                      <>
+                                        <span className="flex items-center gap-1 text-slate-600 font-medium">
+                                          <Truck className="w-3.5 h-3.5 text-slate-400" />
+                                          <span>{order.eta}</span>
+                                        </span>
+                                        <span>•</span>
+                                      </>
+                                    ) : null}
                                     <span>
                                       {displayItems.length}{" "}
                                       {displayItems.length === 1
@@ -1948,6 +1834,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                           </div>
                         );
                       })}
+                      {ordersHasMore ? (
+                        <div className="flex justify-center pt-2">
+                          <button
+                            type="button"
+                            onClick={() => loadOrders(true, ordersPage + 1)}
+                            disabled={isLoadingMoreOrders}
+                            className="px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-navy text-xs font-bold disabled:opacity-60"
+                          >
+                            {isLoadingMoreOrders ? "Loading more..." : "Load more orders"}
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                   )}
                 </div>

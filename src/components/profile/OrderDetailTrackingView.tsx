@@ -31,6 +31,12 @@ import { ReturnRequestModal } from './ReturnRequestModal';
 import { ReturnStatusCard } from './ReturnStatusCard';
 import { FloatingOrderChatWidget } from './FloatingOrderChatWidget';
 import { isPlaceholderProductImage } from '../../utils/storefrontVariants';
+import {
+  CUSTOMER_ORDER_STATUS,
+  customerStatusBadgeClass,
+  customerStatusStep,
+  mapCustomerOrderStatus,
+} from '../../utils/customerOrderStatus';
 
 export interface OrderDetailTrackingViewProps {
   orderId: string;
@@ -38,6 +44,11 @@ export interface OrderDetailTrackingViewProps {
   onBack: () => void;
   onGoToCheckout?: () => void;
   onProductClick?: (productId: string) => void;
+}
+
+function liveTrackingStatus(order: any, trackingInfo: any): unknown {
+  const liveTracking = trackingInfo?.tracking || trackingInfo || {};
+  return liveTracking?.currentStatus || order?.orderStatus || order?.status || 'Pending';
 }
 
 export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = ({
@@ -49,7 +60,6 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
 }) => {
   const [order, setOrder] = useState<any>(initialOrder || null);
   const [trackingInfo, setTrackingInfo] = useState<any>(null);
-  const [pincodeEstimate, setPincodeEstimate] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(!initialOrder);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -73,11 +83,9 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
         storefrontCheckoutApi.trackOrder(effectiveOrderId),
       ]);
 
-      let fetchedOrder: any = null;
       if (orderRes.status === 'fulfilled' && orderRes.value) {
         const data = orderRes.value?.order || orderRes.value?.data || orderRes.value;
         if (data && typeof data === 'object') {
-          fetchedOrder = data;
           setOrder((prev: any) => ({ ...(prev || {}), ...data }));
         }
       } else if (orderRes.status === 'rejected') {
@@ -88,29 +96,8 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
         }
       }
 
-      let fetchedTrack: any = null;
       if (trackRes.status === 'fulfilled' && trackRes.value) {
-        fetchedTrack = trackRes.value;
         setTrackingInfo(trackRes.value);
-      }
-
-      // Check if order destination pincode can provide real estimated delivery if not already in order/tracking
-      const currentTrack = fetchedTrack?.tracking || fetchedTrack;
-      const currentSi = fetchedOrder?.shipmentInfo || initialOrder?.shipmentInfo;
-      const currentSnap = fetchedOrder?.shippingSnapshot || initialOrder?.shippingSnapshot;
-      if (!currentTrack?.estimatedDelivery && !currentSi?.estimatedDelivery && !currentSnap?.estimatedDays) {
-        const addrObj = fetchedOrder?.shippingAddress || fetchedOrder?.address || initialOrder?.shippingAddress || initialOrder?.address;
-        const pin = addrObj?.pincode || addrObj?.postalCode;
-        if (pin && /^\d{6}$/.test(String(pin))) {
-          try {
-            const checkRes = await storefrontCheckoutApi.checkDelivery(String(pin));
-            if (checkRes && checkRes.estimatedDays) {
-              setPincodeEstimate(checkRes);
-            }
-          } catch {
-            // ignore silently
-          }
-        }
       }
     } catch (err) {
       console.warn('Could not sync live order details from API:', err);
@@ -118,7 +105,7 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [effectiveOrderId, initialOrder]);
+  }, [effectiveOrderId]);
 
   useEffect(() => {
     fetchOrderDetails();
@@ -176,38 +163,24 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
     }
   };
 
-  // Safe fallback computations
+  const publicStatus = mapCustomerOrderStatus(
+    liveTrackingStatus(order, trackingInfo),
+  );
   const currentStatus = checkoutState.paymentPending
     ? checkoutState.customerStatusLabel || 'Payment pending'
-    : String(order?.orderStatus || order?.status || 'Pending');
-  const statusLower = currentStatus.toLowerCase();
-
-  let trackingStep = 1;
-  let statusBadgeStyle = 'bg-amber-50 text-amber-800 border-amber-200';
-
-  if (statusLower.includes('return')) {
-    trackingStep = 4;
-    statusBadgeStyle = 'bg-orange-50 text-orange-800 border-orange-200';
-  } else if (statusLower.includes('deliver')) {
-    trackingStep = 4;
-    statusBadgeStyle = 'bg-emerald-50 text-emerald-800 border-emerald-200';
-  } else if (statusLower.includes('out for delivery')) {
-    trackingStep = 3;
-    statusBadgeStyle = 'bg-blue-50 text-blue-800 border-blue-200';
-  } else if (statusLower.includes('ship')) {
-    trackingStep = 2;
-    statusBadgeStyle = 'bg-sky-50 text-sky-800 border-sky-200';
-  } else if (statusLower.includes('cancel')) {
-    trackingStep = 1;
-    statusBadgeStyle = 'bg-rose-50 text-rose-800 border-rose-200';
-  }
+    : publicStatus;
+  const isCancelled = publicStatus === CUSTOMER_ORDER_STATUS.CANCELLED;
+  const trackingStep = checkoutState.paymentPending ? 0 : customerStatusStep(publicStatus);
+  const statusBadgeStyle = checkoutState.paymentPending
+    ? 'bg-amber-50 text-amber-800 border-amber-200'
+    : customerStatusBadgeClass(publicStatus);
 
   // Returns eligibility: Only permitted after the order is delivered and no return is active
-  const isDelivered = statusLower.includes('deliver');
+  const isDelivered = publicStatus === CUSTOMER_ORDER_STATUS.DELIVERED;
   const returnInfo = order?.returnInfo;
   const hasReturn = Boolean(
     isProductReturnInfo(returnInfo) ||
-    statusLower.includes('return')
+    String(order?.orderStatus || '').toLowerCase().includes('return'),
   );
   const canRaiseReturn = isDelivered && !hasReturn;
 
@@ -283,143 +256,52 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
   const fullAddress = addr.fullAddress || addr.addressLine || addr.street || addr.address || [addr.houseNumber, addr.addressLine1, addr.area, addr.city, addr.state, addr.pincode || addr.postalCode].filter(Boolean).join(', ') || 'Registered Delivery Address';
   const addressType = addr.type || 'Home';
 
-  // Shipping & Tracking — Authoritative Live Tracking Payload
-  const liveTracking = trackingInfo?.tracking || trackingInfo || {};
-
-  const carrier =
-    liveTracking?.courier ||
-    liveTracking?.carrier ||
-    order?.shipmentInfo?.courier ||
-    order?.shipping?.carrier ||
-    order?.carrier ||
-    order?.shippingSnapshot?.courierName ||
-    pincodeEstimate?.courierName ||
-    null;
-
-  const currentLocation =
-    liveTracking?.currentLocation ||
-    order?.shipmentInfo?.currentLocation ||
-    (liveTracking?.timeline && Array.isArray(liveTracking.timeline) && liveTracking.timeline.find((t: any) => t?.location)?.location) ||
-    (liveTracking?.courierTimeline && Array.isArray(liveTracking.courierTimeline) && liveTracking.courierTimeline.find((t: any) => t?.location)?.location) ||
-    (trackingStep >= 4
-      ? 'Delivered to Customer'
-      : trackingStep >= 3
-        ? 'Out for Delivery'
-        : trackingStep === 2
-          ? 'In Transit via Courier Hub'
-          : 'Processing at Fulfillment Center');
-
-  // Real API Estimated Delivery Resolution
-  const rawApiEstDelivery =
-    liveTracking?.estimatedDelivery ||
-    order?.shipmentInfo?.estimatedDelivery ||
-    order?.estimatedDelivery ||
-    order?.shipping?.estimatedDelivery ||
-    order?.shippingSnapshot?.estimatedDelivery;
-
-  const apiEtaLabel = order?.shippingSnapshot?.etaLabel || liveTracking?.etaLabel || null;
-
-  const apiEstimatedDays = Number(
-    order?.shippingSnapshot?.estimatedDays ??
-    liveTracking?.estimatedDays ??
-    pincodeEstimate?.estimatedDays ??
-    order?.estimatedDays
-  );
-
-  let estimatedDeliveryHeading = '';
-  let estimatedDeliveryShort = '';
-
-  if (currentStatus === 'Delivered') {
-    estimatedDeliveryHeading = 'Package Delivered Successfully';
-    estimatedDeliveryShort = 'Delivered';
-  } else if (statusLower.includes('cancel')) {
-    estimatedDeliveryHeading = 'Order Cancelled';
-    estimatedDeliveryShort = 'Cancelled';
-  } else if (statusLower.includes('return') || statusLower.includes('rto')) {
-    estimatedDeliveryHeading = 'Returned to Origin';
-    estimatedDeliveryShort = 'Returned';
-  } else if (rawApiEstDelivery) {
-    const parsed = new Date(rawApiEstDelivery);
-    if (!isNaN(parsed.getTime())) {
-      const fullDate = parsed.toLocaleDateString('en-IN', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      });
-      estimatedDeliveryHeading = `Estimated Delivery by ${fullDate}`;
-      estimatedDeliveryShort = parsed.toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-      });
-    } else {
-      estimatedDeliveryHeading = `Estimated Delivery: ${rawApiEstDelivery}`;
-      estimatedDeliveryShort = String(rawApiEstDelivery);
-    }
-  } else if (apiEtaLabel) {
-    estimatedDeliveryHeading = `Estimated Delivery: ${apiEtaLabel}`;
-    estimatedDeliveryShort = apiEtaLabel;
-  } else if (apiEstimatedDays && !isNaN(apiEstimatedDays) && apiEstimatedDays > 0) {
-    const baseDate = order?.createdAt ? new Date(order.createdAt) : new Date();
-    if (!isNaN(baseDate.getTime())) {
-      const targetDate = new Date(baseDate.getTime() + apiEstimatedDays * 24 * 60 * 60 * 1000);
-      const fullDate = targetDate.toLocaleDateString('en-IN', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      });
-      estimatedDeliveryHeading = `Estimated Delivery in ${apiEstimatedDays} Days (${fullDate})`;
-      estimatedDeliveryShort = targetDate.toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-      });
-    } else {
-      estimatedDeliveryHeading = `Estimated Delivery in ${apiEstimatedDays} Days`;
-      estimatedDeliveryShort = `${apiEstimatedDays} Days`;
-    }
-  } else {
-    estimatedDeliveryHeading = liveTracking?.statusSummary?.headline || 'Estimated Delivery: Awaiting Courier Dispatch';
-    estimatedDeliveryShort = 'Awaiting Dispatch';
-  }
-
   // Payment
   const paymentDisplay = resolveCustomerOrderPaymentDisplay(order);
   const paymentStatus = checkoutState.paymentPending
     ? 'Pending'
     : paymentDisplay.statusLabel;
 
-  // Milestone events
-  const events = [
-    {
-      step: 1,
-      title: 'Order Placed & Confirmed',
-      desc: 'Order registered in Mehta Mart system',
-      time: order?.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Verified',
-      isCompleted: trackingStep >= 1,
-    },
-    {
-      step: 2,
-      title: 'Packed & Dispatched',
-      desc: carrier ? `Manifested with ${carrier}` : 'Packaging & courier handoff in progress',
-      time: trackingStep >= 2 ? 'Dispatched' : 'Pending packaging',
-      isCompleted: trackingStep >= 2,
-    },
-    {
-      step: 3,
-      title: 'Out for Delivery',
-      desc: 'Assigned to delivery agent for doorstep drop',
-      time: trackingStep >= 3 ? 'In Delivery Agent Run' : 'Pending arrival at local hub',
-      isCompleted: trackingStep >= 3,
-    },
-    {
-      step: 4,
-      title: 'Delivered',
-      desc: 'Package handed over to recipient with signature/OTP verification',
-      time: trackingStep >= 4 ? 'Successfully Delivered' : (estimatedDeliveryShort ? `Expected by ${estimatedDeliveryShort}` : 'Pending Dispatch'),
-      isCompleted: trackingStep >= 4,
-    },
-  ];
+  const events = isCancelled
+    ? [
+        {
+          step: 1,
+          title: CUSTOMER_ORDER_STATUS.PENDING,
+          isCompleted: true,
+        },
+        {
+          step: 2,
+          title: CUSTOMER_ORDER_STATUS.CANCELLED,
+          isCompleted: true,
+        },
+      ]
+    : [
+        {
+          step: 1,
+          title: CUSTOMER_ORDER_STATUS.PENDING,
+          isCompleted: trackingStep >= 1,
+        },
+        {
+          step: 2,
+          title: CUSTOMER_ORDER_STATUS.CONFIRMED,
+          isCompleted: trackingStep >= 2,
+        },
+        {
+          step: 3,
+          title: CUSTOMER_ORDER_STATUS.IN_TRANSIT,
+          isCompleted: trackingStep >= 3,
+        },
+        {
+          step: 4,
+          title: CUSTOMER_ORDER_STATUS.OUT_FOR_DELIVERY,
+          isCompleted: trackingStep >= 4,
+        },
+        {
+          step: 5,
+          title: CUSTOMER_ORDER_STATUS.DELIVERED,
+          isCompleted: trackingStep >= 5,
+        },
+      ];
 
   if (isLoading) {
     return (
@@ -621,13 +503,9 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
               <span className="text-[10px] font-black uppercase tracking-wider text-[#A44101] bg-[#A44101]/10 px-2 py-0.5 rounded-full">
                 Courier Tracking Journey
               </span>
-              <h2 className="text-base sm:text-lg font-black text-navy mt-1 capitalize">
-                {estimatedDeliveryHeading}
+              <h2 className="text-base sm:text-lg font-black text-navy mt-1">
+                {publicStatus}
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                <span>Current Location: <strong className="text-slate-700">{currentLocation}</strong></span>
-              </p>
             </div>
           </div>
         </div>
@@ -639,13 +517,13 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
             <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
               <div
                 className="bg-gradient-to-r from-[#A44101] to-[#D96B27] h-full rounded-full transition-all duration-700 shadow-xs"
-                style={{ width: `${(trackingStep / 4) * 100}%` }}
+                style={{ width: `${isCancelled ? 100 : (trackingStep / 5) * 100}%` }}
               />
             </div>
           </div>
 
           {/* 4 Steps Columns */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className={`grid grid-cols-2 ${isCancelled ? 'md:grid-cols-2' : 'md:grid-cols-5'} gap-3`}>
             {events.map((ev) => (
               <div
                 key={ev.step}
@@ -665,8 +543,6 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
                   </div>
                   <h4 className="text-xs font-bold text-navy truncate">{ev.title}</h4>
                 </div>
-                <p className="text-[11px] text-slate-500 line-clamp-2 leading-relaxed capitalize">{ev.desc}</p>
-                <span className="text-[10px] font-bold text-[#A44101] block mt-1.5 font-mono capitalize">{ev.time}</span>
               </div>
             ))}
           </div>
@@ -689,7 +565,7 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
               <span className="text-[11px] text-slate-500 font-medium capitalize">
                 {checkoutState.paymentPending
                   ? 'Waiting for payment'
-                  : statusLower.includes('cancel')
+                  : isCancelled
                     ? 'Order cancelled'
                     : 'All items packed together'}
               </span>
@@ -928,8 +804,8 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
             setActionNotice('Return request submitted successfully! Resolution team will review your proofs.');
             setOrder((prev: any) => ({
               ...(prev || {}),
-              orderStatus: 'return_requested',
-              status: 'return_requested',
+              orderStatus: CUSTOMER_ORDER_STATUS.DELIVERED,
+              status: CUSTOMER_ORDER_STATUS.DELIVERED,
               returnInfo: newReturn,
             }));
             setTimeout(() => setActionNotice(null), 5000);

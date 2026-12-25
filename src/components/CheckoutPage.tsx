@@ -27,6 +27,13 @@ import { isAuthenticated, requireAuth } from '../utils/authGuard';
 import { buildAddressCreatePayload } from '../utils/splitCheckoutAddress';
 import { StorefrontProductImage } from './StorefrontProductImage';
 import toast from 'react-hot-toast';
+import { resolveCustomerCheckoutState } from '../utils/customerCheckoutPayment';
+import {
+  clearPendingOnlineCheckout,
+  pendingOrderIdFromApiError,
+  readPendingOnlineCheckout,
+  writePendingOnlineCheckout,
+} from '../utils/pendingOnlineCheckout';
 
 type CheckoutSavedAddress = {
   id: string;
@@ -91,6 +98,22 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   // Step Navigation Wizard State: 1 = Order Review, 2 = Address & Delivery, 3 = Payment
   // --------------------------------------------------------------------------
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
+  const [pendingOnlineOrderId, setPendingOnlineOrderId] = useState('');
+  const [pendingCheckoutReady, setPendingCheckoutReady] = useState(false);
+  const pendingOnlineOrderIdRef = useRef(pendingOnlineOrderId);
+  pendingOnlineOrderIdRef.current = pendingOnlineOrderId;
+
+  const rememberPendingOnlineOrder = (nextOrderId: string) => {
+    const normalized = String(nextOrderId || '').trim();
+    if (!normalized) return;
+    writePendingOnlineCheckout(normalized);
+    setPendingOnlineOrderId(normalized);
+  };
+
+  const forgetPendingOnlineOrder = () => {
+    clearPendingOnlineCheckout();
+    setPendingOnlineOrderId('');
+  };
 
   const handleProceedToStep2 = () => {
     if (cartItems.length === 0) return;
@@ -99,6 +122,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   };
 
   const handleProceedToStep3 = () => {
+    if (pendingOnlineOrderId) {
+      setCurrentStep(3);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     if (!selectedAddressId || addresses.length === 0) {
       setIsAddressModalOpen(true);
       return;
@@ -226,6 +254,9 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
     if (/pincode changed|regenerate quote/i.test(msg)) {
       return 'Delivery pincode changed. Wait for the updated quote and delivery check, then proceed to payment.';
+    }
+    if (/quote not found or inactive/i.test(msg)) {
+      return 'Checkout totals need to be refreshed. Wait a moment, then proceed to payment.';
     }
     if (msg) return msg;
     return 'Could not generate a checkout quote. Check your delivery address or try again.';
@@ -413,6 +444,57 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       requireAuth({ message: 'Please log in or register to proceed to checkout' });
       onBackToHome?.();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydratePendingCheckout = async () => {
+      if (!isAuthenticated()) {
+        if (!cancelled) setPendingCheckoutReady(true);
+        return;
+      }
+
+      const storedOrderId = readPendingOnlineCheckout()?.orderId || '';
+      const applyRetryableOrder = (nextOrderId: string) => {
+        rememberPendingOnlineOrder(nextOrderId);
+        setCurrentStep(3);
+      };
+
+      try {
+        if (storedOrderId) {
+          const detail = await storefrontCheckoutApi.getOrderDetails(storedOrderId);
+          const order = detail?.order || detail;
+          const checkout = resolveCustomerCheckoutState(order);
+          if (checkout.canRetryPayment) {
+            if (!cancelled) applyRetryableOrder(storedOrderId);
+            return;
+          }
+          clearPendingOnlineCheckout();
+        }
+
+        const list = await storefrontCheckoutApi.getMyOrders(1, 20);
+        const orders = Array.isArray(list?.orders) ? list.orders : [];
+        const openOrder = orders.find((order: any) => resolveCustomerCheckoutState(order).canRetryPayment);
+        const openOrderId = String(openOrder?.orderId || '').trim();
+        if (openOrderId && !cancelled) {
+          applyRetryableOrder(openOrderId);
+        }
+      } catch {
+        if (storedOrderId && !cancelled) {
+          rememberPendingOnlineOrder(storedOrderId);
+          setCurrentStep(3);
+        }
+      } finally {
+        if (!cancelled) setPendingCheckoutReady(true);
+      }
+    };
+
+    hydratePendingCheckout();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -644,6 +726,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   // Phase 1: Two-Phase Commit - Fetch Server Authoritative Quote
   // --------------------------------------------------------------------------
   const fetchAuthoritativeQuote = async () => {
+    if (pendingOnlineOrderIdRef.current) {
+      setIsQuoteLoading(false);
+      return;
+    }
     const selectionId = selectedAddressId || addresses[0]?.id || '';
     if (!selectionId || cartItems.length === 0) {
       setIsQuoteLoading(false);
@@ -769,9 +855,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   }, [addressQuoteFingerprint]);
 
   useEffect(() => {
+    if (!pendingCheckoutReady) return;
+    if (pendingOnlineOrderId) {
+      setIsQuoteLoading(false);
+      setQuoteError(null);
+      return;
+    }
     fetchAuthoritativeQuote();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [addressQuoteFingerprint, paymentMode, appliedCoupon, cartItems.length, deliveryMode]);
+  }, [addressQuoteFingerprint, paymentMode, appliedCoupon, cartItems.length, deliveryMode, pendingCheckoutReady, pendingOnlineOrderId]);
 
   // Fallback to online payment if COD is disabled by backend policy
   useEffect(() => {
@@ -940,12 +1032,126 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     }
   };
 
+  const recoverCheckoutQuote = async () => {
+    setServerQuote(null);
+    setQuotedFingerprint(null);
+    setQuoteError(null);
+    if (cartItems.length > 0) {
+      await restoreCartItems([...cartItems], true);
+    }
+    await fetchAuthoritativeQuote();
+  };
+
+  const finishPaidOnlineOrder = (
+    finalId: string,
+    amountToPayInRupees: number,
+    plan: 'full' | 'advance'
+  ) => {
+    forgetPendingOnlineOrder();
+    const orderSummary = {
+      id: finalId,
+      date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+      status: plan === 'advance' ? 'Partial Advance Paid' : 'Confirmed & Paid',
+      statusColor: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+      eta: deliveryInfo?.estimatedDays ? `Delivery in ${deliveryInfo.estimatedDays} Days` : undefined,
+      total: serverQuote?.amountPayable ?? displayTotalPayable,
+      advancePaid: amountToPayInRupees,
+      balanceDue: plan === 'advance' ? balancePayableOnDelivery : 0,
+      itemCount: cartItems.length,
+      trackingStep: 1,
+      paymentMethod: plan === 'advance'
+        ? `Advance Paid (${advancePercent}% via Razorpay, ₹${formatCurrency(balancePayableOnDelivery)} COD Balance)`
+        : 'Razorpay Online (UPI / Card / Netbanking Verified)',
+      items: cartItems.map((item) => ({
+        title: item.title,
+        image: item.image,
+        price: item.price,
+        qty: item.qty,
+      })),
+    };
+
+    savePlacedOrder(orderSummary);
+    setPlacedOrderSummary(orderSummary);
+    setOrderId(finalId);
+    setOrderPlaced(true);
+    clearCart();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const resumePendingOnlinePayment = async (
+    resumeOrderId: string,
+    customer: { name: string; email: string; phone: string }
+  ) => {
+    rememberPendingOnlineOrder(resumeOrderId);
+    setCurrentStep(3);
+    setQuoteError(null);
+
+    try {
+      const init = await storefrontCheckoutApi.retryPendingPayment(resumeOrderId);
+      const razorpayOrder = init?.razorpayOrder;
+      if (!razorpayOrder?.id) {
+        throw new Error(init?.message || 'Could not start payment.');
+      }
+      const amountToPayInRupees =
+        Number(razorpayOrder.amount) > 0
+          ? roundMoney(Number(razorpayOrder.amount) / 100)
+          : displayTotalPayable;
+      const plan = String(init?.paymentSplitMode || '').toLowerCase() === 'advance' ? 'advance' : 'full';
+
+      await storefrontCheckoutApi.processRazorpayPayment({
+        orderId: resumeOrderId,
+        razorpayOrder,
+        amount: amountToPayInRupees,
+        customerName: customer.name,
+        customerEmail: customer.email,
+        customerPhone: customer.phone,
+        onSuccess: (verifiedRes) => {
+          finishPaidOnlineOrder(verifiedRes?.order?.orderId || resumeOrderId, amountToPayInRupees, plan);
+        },
+        onFailure: (err) => {
+          toast.error(
+            err?.message ||
+              `Payment was not completed. You can retry payment for order #${resumeOrderId}.`,
+            {
+              id: `rzp-fail-${resumeOrderId}`,
+              position: 'top-center',
+              duration: 6000,
+            }
+          );
+        },
+        onDismiss: () => {
+          toast(
+            `Payment pending for order #${resumeOrderId}. You can complete payment here before the payment window ends.`,
+            {
+              id: `rzp-dismiss-${resumeOrderId}`,
+              position: 'top-center',
+              icon: 'ℹ️',
+              duration: 7000,
+            }
+          );
+        },
+      });
+    } catch (err: any) {
+      const code = String(err?.code || '');
+      const msg = String(err?.message || '');
+      if (code === 'PAYMENT_WINDOW_EXPIRED' || /payment window/i.test(msg)) {
+        forgetPendingOnlineOrder();
+        await recoverCheckoutQuote();
+        toast.error('The payment window for the previous order has ended. Review checkout and place the order again.');
+        setCurrentStep(2);
+        return;
+      }
+      toast.error(msg || 'Could not resume payment. Please try again.');
+    }
+  };
+
   // --------------------------------------------------------------------------
   // Phase 2, 3 & 4: Place Order Execution (Two-Phase Commit + Razorpay)
   // --------------------------------------------------------------------------
   const handlePlaceOrder = async () => {
-    if (cartItems.length === 0) return;
-    if (addresses.length === 0 || !selectedAddressId) {
+    const resumeOrderId = pendingOnlineOrderIdRef.current;
+    if (!resumeOrderId && cartItems.length === 0) return;
+    if (!resumeOrderId && (addresses.length === 0 || !selectedAddressId)) {
       setIsAddressModalOpen(true);
       return;
     }
@@ -960,6 +1166,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
     setIsPlacingOrder(true);
 
     try {
+      if (resumeOrderId) {
+        await resumePendingOnlinePayment(resumeOrderId, customer);
+        return;
+      }
       const usingSameDay = deliveryMode === 'same_day';
       const plan = usingSameDay ? 'full' : paymentMode === 'advance' ? 'advance' : 'full';
       const paymentMethod = usingSameDay ? 'online' : paymentMode === 'cod' ? 'cod' : 'online';
@@ -1072,13 +1282,23 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           });
         }
       } catch (confirmErr: any) {
+        const pendingFromConfirm = pendingOrderIdFromApiError(confirmErr);
+        if (confirmErr?.code === 'PENDING_ONLINE_CHECKOUT' && pendingFromConfirm) {
+          await resumePendingOnlinePayment(pendingFromConfirm, customer);
+          return;
+        }
         const confirmMsg = confirmErr?.message || '';
+        if (/quote not found or inactive|quote expired|quote is stale|already used/i.test(confirmMsg)) {
+          await recoverCheckoutQuote();
+          setCurrentStep(2);
+          toast.error('Checkout totals were refreshed. Please review and continue.');
+          return;
+        }
         setServerQuote(null);
         setQuotedFingerprint(null);
         setQuoteError(confirmMsg);
         setCurrentStep(2);
         alert(checkoutQuoteFailureMessage(confirmMsg));
-        setIsPlacingOrder(false);
         return;
       }
 
@@ -1127,12 +1347,6 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       const orderRes = await storefrontCheckoutApi.createOrder(orderPayload);
 
       const orderData = orderRes?.order || orderRes;
-      if (orderRes?.razorpayError) {
-        alert('Payment initiation: ' + (orderRes?.razorpayErrorDetail?.description || orderRes?.message || 'Could not initiate Razorpay payment.'));
-        setIsPlacingOrder(false);
-        return;
-      }
-
       const createdOrderId = orderRes?.orderId || orderData?.orderId || orderData?.orderNumber;
       if (!createdOrderId) {
         alert('Order could not be created. Please try again.');
@@ -1140,6 +1354,18 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         return;
       }
       const razorpayOrder = orderRes?.razorpayOrder || orderData?.razorpayOrder;
+      if (paymentMode !== 'cod') {
+        rememberPendingOnlineOrder(createdOrderId);
+      }
+      if (orderRes?.razorpayError) {
+        if (paymentMode !== 'cod') {
+          await resumePendingOnlinePayment(createdOrderId, customer);
+          return;
+        }
+        alert('Payment initiation: ' + (orderRes?.razorpayErrorDetail?.description || orderRes?.message || 'Could not initiate Razorpay payment.'));
+        setIsPlacingOrder(false);
+        return;
+      }
 
       // ----------------------------------------------------------------------
       // Scenario 1: Cash on Delivery (cod)
@@ -1181,8 +1407,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         : (activeQuote?.amountPayable != null ? roundMoney(Number(activeQuote.amountPayable)) : displayTotalPayable);
 
       if (!razorpayOrder?.id) {
-        alert('Online payment could not be started. Please try again.');
-        setIsPlacingOrder(false);
+        await resumePendingOnlinePayment(createdOrderId, customer);
         return;
       }
 
@@ -1194,40 +1419,16 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         customerEmail: customer.email,
         customerPhone: customer.phone,
         onSuccess: (verifiedRes) => {
-          const finalId = verifiedRes?.order?.orderId || createdOrderId;
-          const orderSummary = {
-            id: finalId,
-            date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-            status: plan === 'advance' ? 'Partial Advance Paid' : 'Confirmed & Paid',
-            statusColor: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-            eta: deliveryInfo?.estimatedDays ? `Delivery in ${deliveryInfo.estimatedDays} Days` : undefined,
-            total: activeQuote?.amountPayable ?? displayTotalPayable,
-            advancePaid: amountToPayInRupees,
-            balanceDue: plan === 'advance' ? balancePayableOnDelivery : 0,
-            itemCount: cartItems.length,
-            trackingStep: 1,
-            paymentMethod: plan === 'advance'
-              ? `Advance Paid (${advancePercent}% via Razorpay, ₹${formatCurrency(balancePayableOnDelivery)} COD Balance)`
-              : 'Razorpay Online (UPI / Card / Netbanking Verified)',
-            items: cartItems.map((item) => ({
-              title: item.title,
-              image: item.image,
-              price: item.price,
-              qty: item.qty,
-            })),
-          };
-
-          savePlacedOrder(orderSummary);
-          setPlacedOrderSummary(orderSummary);
-          setOrderId(finalId);
-          setOrderPlaced(true);
-          clearCart();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
+          finishPaidOnlineOrder(
+            verifiedRes?.order?.orderId || createdOrderId,
+            amountToPayInRupees,
+            plan === 'advance' ? 'advance' : 'full'
+          );
         },
         onFailure: (err) => {
           toast.error(
             err?.message ||
-              `Payment was not completed. Order #${createdOrderId} is waiting for payment in My Orders.`,
+              `Payment was not completed. You can retry payment for order #${createdOrderId}.`,
             {
               id: `rzp-fail-${createdOrderId}`,
               position: 'top-center',
@@ -1237,7 +1438,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         },
         onDismiss: () => {
           toast(
-            `Payment pending for order #${createdOrderId}. Complete payment from My Orders before the payment window ends.`,
+            `Payment pending for order #${createdOrderId}. You can complete payment here before the payment window ends.`,
             {
               id: `rzp-dismiss-${createdOrderId}`,
               position: 'top-center',
@@ -1249,10 +1450,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       });
 
     } catch (error: any) {
+      const pendingFromError = pendingOrderIdFromApiError(error);
+      if (error?.code === 'PENDING_ONLINE_CHECKOUT' && pendingFromError) {
+        await resumePendingOnlinePayment(pendingFromError, customer);
+        return;
+      }
       const msg = String(error?.message || '');
       if (/same_day_unavailable|same day delivery is no longer available|SAME_DAY/i.test(msg)) {
         setDeliveryMode('standard');
         alert('Same day delivery is no longer available. Standard delivery has been selected — please review charges and try again.');
+      } else if (/quote not found or inactive|quote expired|already used/i.test(msg)) {
+        await recoverCheckoutQuote();
+        setCurrentStep(2);
+        toast.error('Checkout totals were refreshed. Please review and continue.');
       } else {
         alert('Checkout error: ' + (msg || 'Failed to place order. Please try again.'));
       }
@@ -1279,7 +1489,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         {/* ------------------------------------------------------------------ */}
         {/* TOP BAR & STEP PROGRESS WIZARD (Visible when cart has items)       */}
         {/* ------------------------------------------------------------------ */}
-        {!orderPlaced && cartItems.length > 0 && (
+        {!orderPlaced && (cartItems.length > 0 || Boolean(pendingOnlineOrderId)) && (
           <div className="space-y-6">
             {/* Header: Back button, Store branding, Items count & total */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-200/80">
@@ -1466,7 +1676,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
               </button>
             </div>
           </motion.div>
-        ) : cartItems.length === 0 ? (
+        ) : cartItems.length === 0 && !pendingOnlineOrderId ? (
           /* Empty Cart State */
           <div className="text-center py-16 px-4 bg-white rounded-3xl border border-slate-200 max-w-md mx-auto shadow-soft">
             <h2 className="text-xl font-bold text-navy">Your Cart is Empty</h2>
@@ -1868,7 +2078,13 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       </div>
                     ))}
 
-                    {quoteError && selectedAddressId && (
+                    {pendingOnlineOrderId && (
+                      <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-950 text-xs font-semibold">
+                        Payment is pending for order #{pendingOnlineOrderId}. Complete payment to continue. A second order will not be created.
+                      </div>
+                    )}
+
+                    {quoteError && selectedAddressId && !pendingOnlineOrderId && (
                       <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
                         {checkoutQuoteFailureMessage(quoteError)}
                       </div>
@@ -1893,9 +2109,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         type="button"
                         onClick={handleProceedToStep3}
                         disabled={
+                          !pendingCheckoutReady ||
                           isQuoteLoading ||
-                          !isQuoteFreshForAddress ||
-                          (serverQuote?.isDeliverable === false && !/same day/i.test(serverQuote?.message || ''))
+                          (!pendingOnlineOrderId && !isQuoteFreshForAddress) ||
+                          (!pendingOnlineOrderId && serverQuote?.isDeliverable === false && !/same day/i.test(serverQuote?.message || ''))
                         }
                         className="w-full sm:w-auto px-7 py-3 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white font-extrabold text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50 disabled:pointer-events-none"
                       >
@@ -1962,6 +2179,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                         </p>
                       </div>
                     </div>
+
+                    {pendingOnlineOrderId && (
+                      <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-950 text-xs font-semibold">
+                        Payment is pending for order #{pendingOnlineOrderId}. Pay now to complete this order. Closing Razorpay will keep the same order available for retry.
+                      </div>
+                    )}
 
                     {isSameDayCheckout && (
                       <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
@@ -2132,7 +2355,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                       <button
                         type="button"
                         onClick={handlePlaceOrder}
-                        disabled={isPlacingOrder || isQuoteLoading}
+                        disabled={isPlacingOrder || (!pendingOnlineOrderId && isQuoteLoading)}
                         className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-[#A44101] hover:bg-[#8C3701] text-white font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-98 disabled:opacity-75"
                       >
                         {isPlacingOrder ? (
@@ -2140,6 +2363,11 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                             <RefreshCw className="w-4 h-4 animate-spin text-white" />
                             <span>Confirming Order...</span>
                           </span>
+                        ) : pendingOnlineOrderId ? (
+                          <>
+                            <CreditCard className="w-4 h-4 text-white" />
+                            <span>Complete payment • Order #{pendingOnlineOrderId}</span>
+                          </>
                         ) : paymentMode === 'cod' ? (
                           <>
                             <ShieldCheck className="w-4 h-4 text-white" />

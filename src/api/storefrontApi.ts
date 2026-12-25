@@ -1,5 +1,41 @@
+import axios from "axios";
 import { apiClient, normalizeApiError, loadRazorpayScript, setUserTokens, clearUserTokens, refreshCustomerAccessToken } from "./client";
 import { persistUserPhone } from "../utils/authGuard";
+
+export type StorefrontApiError = Error & {
+  code?: string;
+  status?: number;
+  orderId?: string;
+  details?: Record<string, unknown>;
+};
+
+function throwStorefrontApiError(err: unknown): never {
+  const apiErr = new Error(normalizeApiError(err)) as StorefrontApiError;
+  if (axios.isAxiosError(err)) {
+    const data = (err.response?.data || {}) as {
+      code?: string;
+      orderId?: string;
+      details?: Record<string, unknown>;
+    };
+    apiErr.code = data.code;
+    apiErr.status = err.response?.status;
+    apiErr.details = data.details;
+    apiErr.orderId = String(data.orderId || data.details?.orderId || "").trim() || undefined;
+  }
+  throw apiErr;
+}
+
+const customerOrderInflight = new Map<string, Promise<any>>();
+
+function withCustomerOrderInflight<T>(key: string, factory: () => Promise<T>): Promise<T> {
+  const existing = customerOrderInflight.get(key);
+  if (existing) return existing as Promise<T>;
+  const pending = factory().finally(() => {
+    customerOrderInflight.delete(key);
+  });
+  customerOrderInflight.set(key, pending);
+  return pending;
+}
 
 /* ============================================================
    1. CUSTOMER AUTHENTICATION & PROFILE APIs
@@ -705,7 +741,7 @@ export const storefrontSameDayDeliveryApi = {
       });
       return res.data?.data || res.data;
     } catch (err) {
-      throw new Error(normalizeApiError(err));
+      throwStorefrontApiError(err);
     }
   },
 };
@@ -822,7 +858,7 @@ export const storefrontCheckoutApi = {
       const res = await apiClient.post("/checkout/confirm", sanitizedPayload);
       return res.data?.data || res.data;
     } catch (err) {
-      throw new Error(normalizeApiError(err));
+      throwStorefrontApiError(err);
     }
   },
 
@@ -891,7 +927,7 @@ export const storefrontCheckoutApi = {
       });
       return res.data?.data || res.data;
     } catch (err) {
-      throw new Error(normalizeApiError(err));
+      throwStorefrontApiError(err);
     }
   },
 
@@ -916,7 +952,7 @@ export const storefrontCheckoutApi = {
       const res = await apiClient.post(`/orders/items/${encodeURIComponent(orderId)}/initiate-payment`, {});
       return res.data?.data || res.data;
     } catch (err) {
-      throw new Error(normalizeApiError(err));
+      throwStorefrontApiError(err);
     }
   },
 
@@ -984,86 +1020,114 @@ export const storefrontCheckoutApi = {
       throw new Error("Razorpay key is not configured.");
     }
 
-    const options = {
-      key: razorpayKey,
-      amount: amountInPaise,
-      currency: orderCurrency,
-      name: "Mehta Mart",
-      description: `Payment for Order #${orderId}`,
-      order_id: rzpOrderId,
-      prefill: {
-        name: customerName,
-        email: customerEmail,
-        contact: customerPhone,
-      },
-      notes: {
-        orderId: orderId,
-      },
-      theme: { color: "#A44101" },
-      handler: async function (response: {
-        razorpay_order_id: string;
-        razorpay_payment_id: string;
-        razorpay_signature: string;
-      }) {
-        try {
-          const verifyRes = await storefrontCheckoutApi.verifyPayment({
-            orderId,
-            razorpay_order_id: response.razorpay_order_id,
-            razorpay_payment_id: response.razorpay_payment_id,
-            razorpay_signature: response.razorpay_signature,
-          });
-          onSuccess(verifyRes);
-        } catch (verifyErr) {
-          onFailure(verifyErr);
-        }
-      },
-      modal: {
-        ondismiss: function () {
-          storefrontCheckoutApi.abandonOnlineCheckout(orderId).catch(() => { });
-          if (onDismiss) {
-            onDismiss();
-          } else {
-            onFailure(new Error("Payment was cancelled by user."));
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let paymentCaptured = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+
+      const options = {
+        key: razorpayKey,
+        amount: amountInPaise,
+        currency: orderCurrency,
+        name: "Mehta Mart",
+        description: `Payment for Order #${orderId}`,
+        order_id: rzpOrderId,
+        prefill: {
+          name: customerName,
+          email: customerEmail,
+          contact: customerPhone,
+        },
+        notes: {
+          orderId: orderId,
+        },
+        theme: { color: "#A44101" },
+        handler: async function (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) {
+          try {
+            const verifyRes = await storefrontCheckoutApi.verifyPayment({
+              orderId,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            paymentCaptured = true;
+            onSuccess(verifyRes);
+          } catch (verifyErr) {
+            onFailure(verifyErr);
+          } finally {
+            finish();
           }
         },
-      },
-    };
+        modal: {
+          ondismiss: function () {
+            if (paymentCaptured) {
+              finish();
+              return;
+            }
+            storefrontCheckoutApi.abandonOnlineCheckout(orderId).catch(() => { });
+            if (onDismiss) {
+              onDismiss();
+            } else {
+              onFailure(new Error("Payment was cancelled by user."));
+            }
+            finish();
+          },
+        },
+      };
 
-    let paymentFailedNotified = false;
-    const rzp = new (window as any).Razorpay(options);
-    rzp.on("payment.failed", function (resp: any) {
-      if (paymentFailedNotified) return;
-      paymentFailedNotified = true;
-      console.error("Razorpay Payment Failed:", resp?.error?.description);
-      onFailure(new Error(resp?.error?.description || "Payment failed at gateway."));
+      try {
+        let paymentFailedNotified = false;
+        const rzp = new (window as any).Razorpay(options);
+        rzp.on("payment.failed", function (resp: any) {
+          if (paymentFailedNotified || paymentCaptured) return;
+          paymentFailedNotified = true;
+          console.error("Razorpay Payment Failed:", resp?.error?.description);
+          onFailure(new Error(resp?.error?.description || "Payment failed at gateway."));
+        });
+        rzp.open();
+      } catch (openErr) {
+        reject(openErr);
+      }
     });
-    rzp.open();
   },
 
   // Customer Orders List & Live Courier Tracking
-  getMyOrders: async (page = 1) => {
-    try {
-      const res = await apiClient.get("/orders/items", { params: { page } });
-      return res.data?.data || res.data;
-    } catch (err) {
-      throw new Error(normalizeApiError(err));
-    }
+  getMyOrders: async (page = 1, limit = 20) => {
+    return withCustomerOrderInflight(`list:${page}:${limit}`, async () => {
+      try {
+        const res = await apiClient.get("/orders/items", { params: { page, limit } });
+        return res.data?.data || res.data;
+      } catch (err) {
+        throw new Error(normalizeApiError(err));
+      }
+    });
   },
   getOrderDetails: async (orderId: string) => {
-    try {
-      const res = await apiClient.get(`/orders/items/${encodeURIComponent(orderId)}`);
-      return res.data?.data || res.data;
-    } catch (err) {
-      throw new Error(normalizeApiError(err));
-    }
+    return withCustomerOrderInflight(`detail:${orderId}`, async () => {
+      try {
+        const res = await apiClient.get(`/orders/items/${encodeURIComponent(orderId)}`);
+        return res.data?.data || res.data;
+      } catch (err) {
+        throw new Error(normalizeApiError(err));
+      }
+    });
   },
   trackOrder: async (orderId: string) => {
-    try {
-      const res = await apiClient.get(`/orders/items/${encodeURIComponent(orderId)}/track`);
-      return res.data?.data || res.data;
-    } catch (err) {
-      throw new Error(normalizeApiError(err));
-    }
+    return withCustomerOrderInflight(`track:${orderId}`, async () => {
+      try {
+        const res = await apiClient.get(`/orders/items/${encodeURIComponent(orderId)}/track`);
+        return res.data?.data || res.data;
+      } catch (err) {
+        throw new Error(normalizeApiError(err));
+      }
+    });
   },
   downloadInvoice: async (orderId: string) => {
     try {
