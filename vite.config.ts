@@ -61,6 +61,8 @@ export default defineConfig(({ mode }) => {
           target: 'http://localhost:8081/',
           changeOrigin: true,
           secure: false,
+          timeout: 600_000,
+          proxyTimeout: 600_000,
           configure: (proxy) => {
             proxy.on('error', (err, _req, res) => {
               console.error('[vite] backend proxy error:', err.message);

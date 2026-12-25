@@ -218,7 +218,9 @@ export const AdminProductsView: React.FC<AdminProductsViewProps> = ({
 
         {activeTab === 'bulk-upload' && (
           <BulkUploadTab
-            onSuccess={() => setActiveTab('all')}
+            onSuccess={() => {
+              void fetchCatalog(true);
+            }}
           />
         )}
 
@@ -280,6 +282,7 @@ export const AdminProductsView: React.FC<AdminProductsViewProps> = ({
       <BulkUploadModal
         isOpen={isBulkUploadModalOpen}
         onClose={() => setIsBulkUploadModalOpen(false)}
+        onImported={() => { void fetchCatalog(true); }}
       />
     </div>
   );

@@ -437,6 +437,18 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
 
+    // Let the browser set multipart boundary. A forced JSON/multipart header
+    // without boundary makes CSV/ZIP uploads fail in production.
+    if (typeof FormData !== "undefined" && config.data instanceof FormData && config.headers) {
+      if (typeof (config.headers as any).delete === "function") {
+        (config.headers as any).delete("Content-Type");
+        (config.headers as any).delete("content-type");
+      } else {
+        delete (config.headers as any)["Content-Type"];
+        delete (config.headers as any)["content-type"];
+      }
+    }
+
     if ((config.method || "get").toLowerCase() === "get") {
       const fKey = getForbiddenKey(config);
       if (forbiddenGetUrls.has(fKey)) {

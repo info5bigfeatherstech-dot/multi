@@ -494,16 +494,8 @@ export const adminProductsApi = {
     }
   },
   uploadBulkCsv: async (file: File) => {
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await apiClient.post("/admin/products/bulk-upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      return res.data?.data || res.data;
-    } catch (err) {
-      throw new Error(normalizeApiError(err));
-    }
+    const { adminBulkUploadApi } = await import("../features/admin/bulkUploadApi");
+    return adminBulkUploadApi.importWithUrls(file);
   },
 };
 
