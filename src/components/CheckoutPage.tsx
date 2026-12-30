@@ -79,6 +79,7 @@ import {
   DEFAULT_SAME_DAY_OPTION,
   DeliveryMode,
   SameDayOption,
+  isSameDayOrderRecord,
 } from '../features/sameDayDelivery/types';
 
 interface CheckoutPageProps {
@@ -113,6 +114,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const forgetPendingOnlineOrder = () => {
     clearPendingOnlineCheckout();
     setPendingOnlineOrderId('');
+    setPendingSameDayOrder(false);
   };
 
   const handleProceedToStep2 = () => {
@@ -272,6 +274,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [isEligibilityChecking, setIsEligibilityChecking] = useState(false);
   const [standardDeliveryCharges, setStandardDeliveryCharges] = useState<number | null>(null);
   const isSameDayCheckout = deliveryMode === 'same_day';
+  const [pendingSameDayOrder, setPendingSameDayOrder] = useState(false);
+  const hideCourierEtaOnSuccess = isSameDayCheckout || pendingSameDayOrder;
 
   // --------------------------------------------------------------------------
   // Order Placement & Post-Order Lifecycle State
@@ -457,8 +461,10 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       }
 
       const storedOrderId = readPendingOnlineCheckout()?.orderId || '';
-      const applyRetryableOrder = (nextOrderId: string) => {
+      const applyRetryableOrder = (nextOrderId: string, sameDay = false) => {
         rememberPendingOnlineOrder(nextOrderId);
+        setPendingSameDayOrder(sameDay);
+        if (sameDay) setDeliveryMode('same_day');
         setCurrentStep(3);
       };
 
@@ -468,7 +474,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           const order = detail?.order || detail;
           const checkout = resolveCustomerCheckoutState(order);
           if (checkout.canRetryPayment) {
-            if (!cancelled) applyRetryableOrder(storedOrderId);
+            if (!cancelled) applyRetryableOrder(storedOrderId, isSameDayOrderRecord(order));
             return;
           }
           clearPendingOnlineCheckout();
@@ -479,7 +485,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         const openOrder = orders.find((order: any) => resolveCustomerCheckoutState(order).canRetryPayment);
         const openOrderId = String(openOrder?.orderId || '').trim();
         if (openOrderId && !cancelled) {
-          applyRetryableOrder(openOrderId);
+          applyRetryableOrder(openOrderId, isSameDayOrderRecord(openOrder));
         }
       } catch {
         if (storedOrderId && !cancelled) {
@@ -1053,7 +1059,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
       status: plan === 'advance' ? 'Partial Advance Paid' : 'Confirmed & Paid',
       statusColor: 'text-emerald-700 bg-emerald-50 border-emerald-200',
-      eta: deliveryInfo?.estimatedDays ? `Delivery in ${deliveryInfo.estimatedDays} Days` : undefined,
+      eta: hideCourierEtaOnSuccess
+        ? undefined
+        : deliveryInfo?.estimatedDays
+          ? `Delivery in ${deliveryInfo.estimatedDays} Days`
+          : undefined,
+      isSameDay: hideCourierEtaOnSuccess,
       total: serverQuote?.amountPayable ?? displayTotalPayable,
       advancePaid: amountToPayInRupees,
       balanceDue: plan === 'advance' ? balancePayableOnDelivery : 0,
@@ -1376,7 +1387,12 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
           status: 'Confirmed (COD)',
           statusColor: 'text-amber-700 bg-amber-50 border-amber-200',
-          eta: deliveryInfo?.estimatedDays ? `Delivery in ${deliveryInfo.estimatedDays} Days` : undefined,
+          eta: hideCourierEtaOnSuccess
+            ? undefined
+            : deliveryInfo?.estimatedDays
+              ? `Delivery in ${deliveryInfo.estimatedDays} Days`
+              : undefined,
+          isSameDay: hideCourierEtaOnSuccess,
           total: activeQuote?.amountPayable ?? displayTotalPayable,
           balanceDue: activeQuote?.amountPayable ?? displayTotalPayable,
           itemCount: cartItems.length,
@@ -1603,13 +1619,15 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                 Authoritative Order ID: <span className="font-bold text-navy">{orderId}</span>
               </p>
               <p className="text-xs text-slate-600 max-w-md mx-auto">
-                Payment and quote commitment verified. Confirmation SMS and tracking details have been generated for your order.
+                {placedOrderSummary?.isSameDay || hideCourierEtaOnSuccess
+                  ? 'Payment verified. Your same day order is confirmed.'
+                  : 'Payment and quote commitment verified. Confirmation SMS and tracking details have been generated for your order.'}
               </p>
             </div>
 
             {/* Breakdown card */}
             <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 text-left space-y-2.5 text-xs">
-              {placedOrderSummary?.eta && (
+              {placedOrderSummary?.eta && !placedOrderSummary?.isSameDay && (
                 <div className="flex justify-between">
                   <span className="text-slate-500">Estimated Delivery:</span>
                   <span className="font-bold text-navy">{placedOrderSummary.eta}</span>

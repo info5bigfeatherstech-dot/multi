@@ -46,7 +46,8 @@ export const CustomerOrderPaymentChips: React.FC<{
   display: CustomerOrderPaymentDisplay | null | undefined;
   paymentPending?: boolean;
   variant?: 'compact' | 'detail';
-}> = ({ display, paymentPending = false, variant = 'compact' }) => {
+  sameDayRiderChargeLabel?: string | null;
+}> = ({ display, paymentPending = false, variant = 'compact', sameDayRiderChargeLabel = null }) => {
   if (paymentPending) {
     return (
       <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
@@ -75,6 +76,11 @@ export const CustomerOrderPaymentChips: React.FC<{
               : 'Paid ₹0.00'}
           {!showRefund && display.showDue ? ` · ${dueLabel} ₹${formatInr(display.balanceDueInr)}` : ''}
         </p>
+        {sameDayRiderChargeLabel ? (
+          <p className="text-[11px] font-bold text-amber-900 leading-relaxed">
+            {sameDayRiderChargeLabel}
+          </p>
+        ) : null}
       </div>
     );
   }

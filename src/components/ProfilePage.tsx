@@ -42,9 +42,11 @@ import {
   resolveCustomerOrderPaymentDisplay,
 } from "../utils/customerOrderPaymentDisplay";
 import {
+  SAME_DAY_RIDER_CHARGE_LABEL,
   customerStatusBadgeClass,
   customerStatusStep,
-  mapCustomerOrderStatus,
+  isSameDayCustomerOrder,
+  mapCustomerFacingOrderStatus,
 } from "../utils/customerOrderStatus";
 import { CustomerOrderPaymentChips } from "./profile/CustomerOrderPaymentChips";
 import {
@@ -628,8 +630,11 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               {};
 
             const checkoutState = resolveCustomerCheckoutState(o);
-            const publicStatus = mapCustomerOrderStatus(
+            const publicStatus = mapCustomerFacingOrderStatus(
               o.orderStatus || o.status || local.status || "Pending",
+              isSameDayCustomerOrder(o) || isSameDayCustomerOrder(local)
+                ? "same_day"
+                : o.fulfillmentMode || local.fulfillmentMode,
             );
             let statusColor = customerStatusBadgeClass(publicStatus);
             let trackingStep = customerStatusStep(publicStatus);
@@ -884,6 +889,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
               items,
               orderId: o.orderId || orderId,
               _id: o._id,
+              fulfillmentMode: o.fulfillmentMode || local.fulfillmentMode || null,
               returnInfo: o.returnInfo || local.returnInfo,
               raw: o,
             };
@@ -1799,6 +1805,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                                         order.customerCheckout?.paymentPending,
                                       )}
                                       variant="compact"
+                                      sameDayRiderChargeLabel={
+                                        isSameDayCustomerOrder(order) ||
+                                        isSameDayCustomerOrder(order.raw)
+                                          ? SAME_DAY_RIDER_CHARGE_LABEL
+                                          : null
+                                      }
                                     />
                                   </div>
                                 </div>

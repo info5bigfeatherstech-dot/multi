@@ -33,9 +33,14 @@ import { FloatingOrderChatWidget } from './FloatingOrderChatWidget';
 import { isPlaceholderProductImage } from '../../utils/storefrontVariants';
 import {
   CUSTOMER_ORDER_STATUS,
+  CUSTOMER_SAME_DAY_ORDER_STATUS,
+  SAME_DAY_RIDER_CHARGE_LABEL,
+  customerSameDayStatusStep,
   customerStatusBadgeClass,
   customerStatusStep,
-  mapCustomerOrderStatus,
+  isSameDayCustomerOrder,
+  mapCustomerFacingOrderStatus,
+  mapCustomerSameDayOrderStatus,
 } from '../../utils/customerOrderStatus';
 
 export interface OrderDetailTrackingViewProps {
@@ -163,14 +168,29 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
     }
   };
 
-  const publicStatus = mapCustomerOrderStatus(
-    liveTrackingStatus(order, trackingInfo),
+  const isSameDayOrder =
+    isSameDayCustomerOrder(order) ||
+    isSameDayCustomerOrder(initialOrder) ||
+    isSameDayCustomerOrder(initialOrder?.raw);
+  const publicStatus = mapCustomerFacingOrderStatus(
+    isSameDayOrder
+      ? order?.orderStatus || order?.status || liveTrackingStatus(order, trackingInfo)
+      : liveTrackingStatus(order, trackingInfo),
+    isSameDayOrder ? 'same_day' : order?.fulfillmentMode || initialOrder?.fulfillmentMode,
   );
   const currentStatus = checkoutState.paymentPending
     ? checkoutState.customerStatusLabel || 'Payment pending'
     : publicStatus;
   const isCancelled = publicStatus === CUSTOMER_ORDER_STATUS.CANCELLED;
-  const trackingStep = checkoutState.paymentPending ? 0 : customerStatusStep(publicStatus);
+  const sameDayPublicStatus = isSameDayOrder
+    ? mapCustomerSameDayOrderStatus(publicStatus)
+    : null;
+  const trackingStep = checkoutState.paymentPending
+    ? 0
+    : isSameDayOrder && sameDayPublicStatus
+      ? customerSameDayStatusStep(sameDayPublicStatus)
+      : customerStatusStep(publicStatus);
+  const trackingStepTotal = isCancelled ? 2 : isSameDayOrder ? 3 : 5;
   const statusBadgeStyle = checkoutState.paymentPending
     ? 'bg-amber-50 text-amber-800 border-amber-200'
     : customerStatusBadgeClass(publicStatus);
@@ -275,40 +295,62 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
           isCompleted: true,
         },
       ]
-    : [
-        {
-          step: 1,
-          title: CUSTOMER_ORDER_STATUS.PENDING,
-          isCompleted: trackingStep >= 1,
-        },
-        {
-          step: 2,
-          title: CUSTOMER_ORDER_STATUS.CONFIRMED,
-          isCompleted: trackingStep >= 2,
-        },
-        {
-          step: 3,
-          title: CUSTOMER_ORDER_STATUS.IN_TRANSIT,
-          isCompleted: trackingStep >= 3,
-        },
-        {
-          step: 4,
-          title: CUSTOMER_ORDER_STATUS.OUT_FOR_DELIVERY,
-          isCompleted: trackingStep >= 4,
-        },
-        {
-          step: 5,
-          title: CUSTOMER_ORDER_STATUS.DELIVERED,
-          isCompleted: trackingStep >= 5,
-        },
-      ];
+    : isSameDayOrder
+      ? [
+          {
+            step: 1,
+            title: CUSTOMER_SAME_DAY_ORDER_STATUS.PENDING,
+            isCompleted: trackingStep >= 1,
+          },
+          {
+            step: 2,
+            title: CUSTOMER_SAME_DAY_ORDER_STATUS.CONFIRMED,
+            isCompleted: trackingStep >= 2,
+          },
+          {
+            step: 3,
+            title: CUSTOMER_SAME_DAY_ORDER_STATUS.SHIPPED,
+            isCompleted: trackingStep >= 3,
+          },
+        ]
+      : [
+          {
+            step: 1,
+            title: CUSTOMER_ORDER_STATUS.PENDING,
+            isCompleted: trackingStep >= 1,
+          },
+          {
+            step: 2,
+            title: CUSTOMER_ORDER_STATUS.CONFIRMED,
+            isCompleted: trackingStep >= 2,
+          },
+          {
+            step: 3,
+            title: CUSTOMER_ORDER_STATUS.IN_TRANSIT,
+            isCompleted: trackingStep >= 3,
+          },
+          {
+            step: 4,
+            title: CUSTOMER_ORDER_STATUS.OUT_FOR_DELIVERY,
+            isCompleted: trackingStep >= 4,
+          },
+          {
+            step: 5,
+            title: CUSTOMER_ORDER_STATUS.DELIVERED,
+            isCompleted: trackingStep >= 5,
+          },
+        ];
 
   if (isLoading) {
     return (
       <div className="min-h-[500px] flex flex-col items-center justify-center p-8 bg-white rounded-3xl border border-slate-200">
         <Loader2 className="w-10 h-10 text-[#A44101] animate-spin mb-4" />
         <h3 className="text-base font-bold text-navy">Loading Order Details...</h3>
-        <p className="text-xs text-slate-500 mt-1">Retrieving verified shipment and live courier status from server</p>
+        <p className="text-xs text-slate-500 mt-1">
+          {isSameDayCustomerOrder(initialOrder)
+            ? 'Retrieving same day order status from server'
+            : 'Retrieving verified shipment and live courier status from server'}
+        </p>
       </div>
     );
   }
@@ -405,6 +447,11 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
                   {paymentDisplay.refundStatus !== 'none' && paymentDisplay.refundAmountInr > 0.01 ? (
                     <span className="text-xs font-black text-sky-900">Refund ₹{formatInr(paymentDisplay.refundAmountInr)}</span>
                   ) : null}
+                  {isSameDayOrder ? (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border border-amber-200 bg-amber-50 text-amber-900">
+                      {SAME_DAY_RIDER_CHARGE_LABEL}
+                    </span>
+                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -477,7 +524,11 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
             </h2>
             <p className="text-sm text-slate-600 mt-2">
               {checkoutState.canRetryPayment
-                ? `This checkout is saved until payment is completed${holdDeadlineLabel ? ` (until ${holdDeadlineLabel})` : ''}. Courier tracking starts only after payment succeeds.`
+                ? `This checkout is saved until payment is completed${holdDeadlineLabel ? ` (until ${holdDeadlineLabel})` : ''}. ${
+                    isSameDayOrder
+                      ? 'Same day fulfillment starts only after payment succeeds.'
+                      : 'Courier tracking starts only after payment succeeds.'
+                  }`
                 : 'Payment was not completed before the payment window ended.'}
             </p>
           </div>
@@ -501,7 +552,7 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
             </div>
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider text-[#A44101] bg-[#A44101]/10 px-2 py-0.5 rounded-full">
-                Courier Tracking Journey
+                {isSameDayOrder ? 'Same Day Delivery' : 'Courier Tracking Journey'}
               </span>
               <h2 className="text-base sm:text-lg font-black text-navy mt-1">
                 {publicStatus}
@@ -517,13 +568,13 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
             <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
               <div
                 className="bg-gradient-to-r from-[#A44101] to-[#D96B27] h-full rounded-full transition-all duration-700 shadow-xs"
-                style={{ width: `${isCancelled ? 100 : (trackingStep / 5) * 100}%` }}
+                style={{ width: `${isCancelled ? 100 : (trackingStep / trackingStepTotal) * 100}%` }}
               />
             </div>
           </div>
 
           {/* 4 Steps Columns */}
-          <div className={`grid grid-cols-2 ${isCancelled ? 'md:grid-cols-2' : 'md:grid-cols-5'} gap-3`}>
+          <div className={`grid grid-cols-2 ${isCancelled ? 'md:grid-cols-2' : isSameDayOrder ? 'md:grid-cols-3' : 'md:grid-cols-5'} gap-3`}>
             {events.map((ev) => (
               <div
                 key={ev.step}
@@ -708,9 +759,15 @@ export const OrderDetailTrackingView: React.FC<OrderDetailTrackingViewProps> = (
                 <span className="font-bold text-navy">₹{subtotal.toFixed(2)}</span>
               </div>
 
-              <div className="flex justify-between">
-                <span>Standard Delivery:</span>
-                <span className="font-bold text-emerald-600">{deliveryFee > 0 ? `₹${deliveryFee.toFixed(2)}` : 'FREE'}</span>
+              <div className="flex justify-between gap-3">
+                <span>{isSameDayOrder ? 'Same Day Delivery:' : 'Standard Delivery:'}</span>
+                <span className={`font-bold text-right ${isSameDayOrder || deliveryFee <= 0 ? 'text-emerald-600' : 'text-navy'}`}>
+                  {isSameDayOrder
+                    ? SAME_DAY_RIDER_CHARGE_LABEL
+                    : deliveryFee > 0
+                      ? `₹${deliveryFee.toFixed(2)}`
+                      : 'FREE'}
+                </span>
               </div>
 
               {discount > 0 && (
