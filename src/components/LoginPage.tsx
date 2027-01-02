@@ -941,7 +941,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           {/* Copyright & Links */}
           <div className="flex items-center gap-3 text-xs text-slate-500">
-            <span>Copyright © 2026 Mehta Mart</span>
+            <span>Copyright © {new Date().getFullYear()} Mehta Mart</span>
             <span>|</span>
             <button
               type="button"

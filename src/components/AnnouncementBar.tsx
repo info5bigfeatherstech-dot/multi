@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Truck, Headphones, ChevronRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ANNOUNCEMENT_DATA } from '../data/storeData';
+import { ANNOUNCEMENT_DATA, SUPPORT_HOURS } from '../data/storeData';
 
 export const AnnouncementBar: React.FC = () => {
   const [mobileIndex, setMobileIndex] = useState(0);
@@ -34,15 +34,16 @@ export const AnnouncementBar: React.FC = () => {
         </div>
 
         {/* Desktop Right: Highlights */}
-        <div className="hidden md:flex items-center space-x-4 text-slate-200 font-medium">
-          <div className="flex items-center gap-2">
+        <div className="hidden md:flex items-center gap-4 text-slate-200 font-medium whitespace-nowrap">
+          {/* Hidden on tablet widths so the support hours fit on one line */}
+          <div className="hidden lg:flex items-center gap-2">
             <Truck className="w-3.5 h-3.5 text-[#A44101]" />
             <span>Pan India Delivery</span>
           </div>
-          <span className="text-slate-500">•</span>
+          <span className="hidden lg:inline text-slate-500">•</span>
           <div className="flex items-center gap-2">
-            <Headphones className="w-3.5 h-3.5 text-[#A44101]" />
-            <span>24/7 Support</span>
+            <Headphones className="w-3.5 h-3.5 text-[#A44101] shrink-0" />
+            <span>Support Hours: {SUPPORT_HOURS}</span>
           </div>
         </div>
 

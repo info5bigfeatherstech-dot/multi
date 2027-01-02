@@ -136,10 +136,12 @@ export interface CategorySectionInfo {
   subcategories?: string[];
 }
 
+export const SUPPORT_HOURS = "Tue - Sun (1:00 PM - 10:00 PM)";
+
 export const ANNOUNCEMENT_DATA: AnnouncementInfo = {
   phone: "+91 93200 01717",
   email: "support.mehtamartmhm@gmail.com",
-  rightHighlights: "Pan India Delivery • 24/7 Support",
+  rightHighlights: `Pan India Delivery • Support Hours: ${SUPPORT_HOURS}`,
   mobileMessages: [
     "✉️ support.mehtamartmhm@gmail.com",
     "🚚 Pan India Delivery • Think Shopping, Think Us",

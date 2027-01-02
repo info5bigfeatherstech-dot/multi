@@ -10,7 +10,7 @@ import {
   Clock, 
   Heart 
 } from 'lucide-react';
-import { ANNOUNCEMENT_DATA, STORE_CATEGORIES } from '../data/storeData';
+import { ANNOUNCEMENT_DATA, STORE_CATEGORIES, SUPPORT_HOURS } from '../data/storeData';
 
 interface FooterProps {
   onSelectCategory?: (categoryId: string) => void;
@@ -114,7 +114,7 @@ export const Footer: React.FC<FooterProps> = ({
 
               <div className="flex items-center gap-2.5 text-slate-400">
                 <Clock className="w-4 h-4 text-[#A44101] shrink-0" />
-                <span>Support Hours: Tue - Sun (1:00 PM - 10:00 PM)</span>
+                <span>Support Hours: {SUPPORT_HOURS}</span>
               </div>
 
               <div className="flex items-center gap-2.5 text-slate-400">
@@ -340,7 +340,7 @@ export const Footer: React.FC<FooterProps> = ({
         {/* Bottom Bar: Copyright */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <div className="flex flex-wrap items-center gap-1.5 text-center sm:text-left">
-            <span>© 2026 Mehta Mart. Think Shopping, Think Us. Built with</span>
+            <span>© {new Date().getFullYear()} Mehta Mart. Think Shopping, Think Us. Built with</span>
             <Heart className="w-3.5 h-3.5 text-[#A44101] inline fill-current" />
             <span>for Indian Shoppers.</span>
           </div>
